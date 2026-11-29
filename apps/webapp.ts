@@ -1,12 +1,12 @@
 import { IncomingMessage, ServerResponse } from 'node:http';
-import { App } from "../common/app.js";
+import { App } from "./app.js";
 import { Socket } from "../common/import.js";
 import { SocketIO } from "../common/import.js";
 
-import { ConfigService } from "../serverlocal/service/config/configservice.mjs";
-import { apiserver } from "../serverlocal/apiserver.mjs";
-import { streamer } from "../serverlocal/stream.js";
-import { DataApi } from "../serverlocal/api/data.js";
+import { ConfigService } from "../local/service/config/configservice.mjs";
+import { apiserver } from "../local/apiserver.mjs";
+import { streamer } from "../local/stream.js";
+import { DataApi } from "../local/api/data.js";
 
 export class WebApp extends App {
     server?: SocketIO;

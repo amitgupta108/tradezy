@@ -2,18 +2,19 @@ import { streamer } from '../../stream.js';
 import { Subscriptions, SubsTemplate } from '../../service/subscription/subscription.js';
 import { BrokerService } from '../../../common/service.js';
 import { ConfigService } from '../../service/config/configservice.mjs';
-import { OrderManager } from './ordermanager.mjs';
 import { toScrip } from '../../utils/constants.js';
 import type { Scrip } from '../../utils/types.js';
 import type { EventService } from '../../service/system/eventservice.js';
 import type { SubsItem } from '../../service/subscription/subscription.js';
 
-abstract class BrokerImpl extends BrokerService {
+export abstract class BrokerImpl extends BrokerService {
     adapter?: any;
-    symbol_cache: Map<string, any>;
+    symbol_cache: Map<string, any> = new Map();
+    es: EventService;
+
     constructor(name: string) {
         super(name);
-        this.symbol_cache = new Map();
+        this.es = ConfigService.getServiceByName('EVENTSERVICE') as EventService;
     }
 
     getScrip(symbol: string): Scrip {
@@ -30,7 +31,6 @@ export abstract class BrokerMarketDataImpl extends BrokerImpl {
     view_mode?: string;
     simpricefeed?: boolean = false;
     subscriptions: Subscriptions;
-    es: EventService;
 
     abstract addListeners(): Promise<boolean>;
     abstract subscribe(appid: string, sc: any[], action: string, ...args: any[]): void;
@@ -40,7 +40,6 @@ export abstract class BrokerMarketDataImpl extends BrokerImpl {
     constructor(name: string) {
         super(name);
         this.subscriptions = new Subscriptions(this.name);
-        this.es = ConfigService.getServiceByName('EVENTSERVICE') as EventService;
     }
 
     async init() {
@@ -159,42 +158,5 @@ export abstract class BrokerMarketDataImpl extends BrokerImpl {
     exit(appid: string) {
         this.subscriptions.removeRequests(appid);
         this.subscriptions.removeSubscriptions(appid);
-    }
-}
-
-export abstract class BrokerTradeServiceImpl extends BrokerImpl {
-    trade_mode?: string;
-    mytradename: string;
-    ordermanager?: OrderManager;
-
-    abstract placeOrder(appid: string, order: any, modify?: boolean): any;
-    abstract addListeners(): Promise<boolean>;
-
-    constructor(name: string) {
-        super(name);
-        this.trade_mode;
-        this.mytradename = name;
-        this.ordermanager = ConfigService.getServiceByName('ORDERMANAGER');
-    }
-
-    async init() {
-        if (!this.initialized) {
-            this.trade_mode = ConfigService.getKeyByFeature(this.name, 'trade');
-
-            if (await this.addListeners()) {
-                this.initialized = true;
-                return { status: 'success' };
-            }
-            return { status: 'error', emsg: 'broker not initialized' };
-        }
-        return { status: 'already initialized' };
-    }
-
-    modifyOrder(appid: string, order: any) {
-        const open_order = this.ordermanager?.getOpenOrder(this.trade_mode, order.orderid);
-        if (open_order !== undefined)
-            return this.placeOrder(appid, order, true);
-
-        return { state: 'NOT_OK', emsg: 'order not found' };
     }
 }

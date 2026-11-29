@@ -1,9 +1,9 @@
-import { App } from '../common/app.js';
+import { App } from "./app.js";
 import type { WSServer, WebSocket } from '../common/import.js';
-import type { EventService } from '../serverlocal/service/system/eventservice.js';
-import { ConfigService } from '../serverlocal/service/config/configservice.mjs';
-import type { Order, Quote } from '../serverlocal/utils/types.js';
-import { Launcher } from '../launch.js'
+import type { EventService } from '../local/service/system/eventservice.js';
+import { ConfigService } from '../local/service/config/configservice.mjs';
+import type { Order, Quote } from '../local/utils/types.js';
+import { Launcher } from '../start.js'
 
 export class ServerApp extends App {
     wsserver?: WSServer;

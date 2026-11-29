@@ -1,5 +1,5 @@
-import { SystemService } from "./service.js";
-import { Socket, WebSocket, MessagePort } from "./import.js";
+import { SystemService } from "../common/service.js";
+import { Socket, WebSocket, MessagePort } from "../common/import.js";
 
 export abstract class App extends SystemService {
     constructor(name: string) {

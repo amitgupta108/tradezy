@@ -79,25 +79,17 @@ class APIServer extends SystemService {
     registerTradeRequests(s, appid, mode) {
         const trading_service = ConfigService.getActiveServiceByMode('trade', mode);
 
-        s.on('order', (orders) => {
-            this.log('order received at apiserver');
+        s.on('neworders', (orders) => {
+            this.log('new orders received at apiserver');
             orders.forEach(async (order) => {
-                let updated;
-                if (order.isModify)
-                    updated = await trading_service.modifyOrder(appid, order);
-                else
-                    updated = await trading_service.placeOrder(appid, order);
-                this.log('order state ' + updated.state + ' ' + (updated.error ?? updated.orderid));
+                let response = await trading_service.order(appid, order);
+                this.log('order state ' + response.status + ' ' + response?.orderid);
             });
         });
 
-        s.on('updateorder', async (msg) => {
-            let response;
-            if (msg.action === 'modify')
-                response = await trading_service.modifyOrder(appid, msg.orderid);
-            else
-                response = await trading_service.cancelOrder(appid, msg.orderid);
-            this.log('update order ' + msg.action + ' ' + response.stat + ' ' + (response.emsg ?? response.oOrdNo))
+        s.on('cancelorder', async (msg) => {
+            const response = await trading_service.cancelOrder(appid, msg.orderid);
+            this.log('update order ' + msg.action + ' ' + response.status + ' ' + (response.emsg ?? response.orderid))
         });
 
         s.on('orderbook', async (stockCode) => {

@@ -1,6 +1,6 @@
 import { Logger } from '../common/logger.js';
 import { parentPort } from "node:worker_threads";
-import { SubProcessManager } from '../serverapps/process.js';
+import { SubProcessManager } from '../servers/process.js';
 
 export const algotype = 'ORDERBASED';
 export const algoname = 'ORDERSL';

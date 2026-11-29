@@ -72,33 +72,30 @@ export interface QuoteRequest {
 export type ORDERTYPE = 'LMT' | 'MKT' | 'SL-LMT' | 'SL-MKT';
 export type PRODUCT = 'NRML' | 'MIS' | 'CNC';
 export type ACTION = 'B' | 'S';
-export type ORDERSTATE = 'NEW' | 'SUBMITTED' | 'AWAITED' | 'OPENED' | 'COMPLETED' | 'CANCELLED' | 'REJECTED';
+export type ORDERSTATE = 'NEW' | 'SUBMITTED' | 'FAILED' | 'AWAITED' | 'OPENED' | 'COMPLETED' | 'CANCELLED' | 'REJECTED';
 export type ORDERMODE = 'LIVE' | 'SIM';
 export type SOURCE = 'WEB' | 'API' | 'ALGO';
 export type ORDERACTION = 'CREATE' | 'MODIFY' | 'DELETE';
 export type VIEWMODE = 'HISTORY' | 'REPLAY' | 'LIVE_5';
 
 export interface Order {
-    view_mode?: VIEWMODE;
     appid?: string;
-    orderid?: number;
-    pricedAt?: number;
+    orderid?: string;
     lmt_price?: number;
     trg_price?: number;
     product: PRODUCT;
     action: ACTION;
-    filled_q?: number;
     quantity: number;
-    state?: ORDERSTATE;
-    ordertype?: ORDERTYPE;
-    symbol?: string;
-    stockCode: (typeof STOCKCODES)[number];
-    mode?: ORDERMODE;
-    submit_t?: number;
-    exec_t?: number;
-    source?: SOURCE;
-    strategy?: string;
-    algocategory?: string;
-    algoid?: string;
-    autosl?: boolean
+    state: ORDERSTATE;
+    ordertype: ORDERTYPE;
+    symbol: string;
+    source: SOURCE;
+    isModify: boolean;
+    autosl: boolean
+}
+
+export interface ExOrder extends Order {
+    exec_t: number;
+    filled_q: number;
+    pricedAt: number;
 }

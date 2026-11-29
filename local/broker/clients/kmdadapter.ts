@@ -1,16 +1,20 @@
 import { PacketParser } from '../../utils/PacketParser.mjs';
 import { TPSocket } from './adapter.js';
+import type { AuthData } from '../../utils/types.js';
+import { Logger } from '../../../common/logger.js';
 
 export class KMDClient extends TPSocket {
+    dividers: any;
+
     constructor() {
         super('KMDCLIENT', 'kotak');
         this.dividers = null;
     }
 
-    async onAuthData(authData) {
+    async onAuthData(authData: AuthData) {
         if (authData.date === new Date().toDateString()) {
             this.authData = authData;
-            await this.connect(this.authData.feedUrl);
+            await this.connect(this.authData.feedUrl!);
         }
         this.log(`status: [${this.provider}-${this.isConnected}]`);
         return this.isConnected;
@@ -18,16 +22,12 @@ export class KMDClient extends TPSocket {
 
     onOpen() {
         this.authenticate();
-        this.ws.binaryType = 'arraybuffer';
-        this.ws.addEventListener('pong', () => {
-            this.log('ready state: ' + this.ws?.readyState);
-        });
     }
 
     authenticate() {
         const authPayload = {
             user: process.env.kotak_ucc,
-            auth: this.authData.sid,
+            auth: this.authData!.sid,
             format: 'native_batch',
             source: 'NEOTRADEAPI',
         }
@@ -35,7 +35,7 @@ export class KMDClient extends TPSocket {
         this.log('Authentication request sent');
     }
 
-    handleMessage(event) {
+    handleMessage(event: MessageEvent) {
         try {
             const data = event.data;
             if (typeof data !== 'string' && data instanceof ArrayBuffer) {
@@ -50,12 +50,12 @@ export class KMDClient extends TPSocket {
             const input = typeof data === 'string' ? data : data.toString('utf8');
             this.handleResponse(JSON.parse(input));
         }
-        catch (error) {
+        catch (error: any) {
             this.log('Error handling message:', error);
         }
     }
 
-    handleResponse(parsed) {
+    handleResponse(parsed: any) {
         if (parsed?.type === 'scrip' || parsed?.type === 'index')
             this.emit('quote', parsed);
         else if (parsed?.type === 'scrip_lite')
@@ -66,8 +66,11 @@ export class KMDClient extends TPSocket {
             this.log('Parsed message:', JSON.stringify(parsed));
     }
 
+    onClose(event: any): void {
+        Logger.log(`${this.provider}-Socket closed`, event);
+    }
     // ==================== PUBLIC API ====================
-    snapshot(scrips, type = '', lite = false) {
+    snapshot(scrips: string[] | string, type: string = '', lite: boolean = false) {
         const scripStr = Array.isArray(scrips) ? scrips.join(',') : scrips;
         this.log('Requesting scrip snapshot:', scripStr);
         const request = {
@@ -77,7 +80,7 @@ export class KMDClient extends TPSocket {
         this.sendMessage(JSON.stringify(request));
     }
 
-    subscribe(scrips, type = '', action, lite = false) {
+    subscribe(scrips: string[] | string, type: string = '', action: string, lite: boolean = false) {
         const scripStr = Array.isArray(scrips) ? scrips.join(',') : scrips;
         const event = (['subs', 'subscribe'].includes(action) ? 'subscribe' : 'unsubscribe') + type + (lite ? 'Lite' : '');
         this.log('Subscribe scrips:', event + ' ' + scripStr);

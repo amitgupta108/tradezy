@@ -1,74 +1,90 @@
-import util from 'util';
+import { Logger } from './common/logger.js';
+import { SocketIO, WSServer, SubProcessLauncher } from './common/import.js';
 
-// Helper function to generate H:M:S:ms timestamp
-const getTimestamp = (): string => {
-    const now = new Date();
-    const h = String(now.getHours()).padStart(2, '0');
-    const m = String(now.getMinutes()).padStart(2, '0');
-    const s = String(now.getSeconds()).padStart(2, '0');
-    const ms = String(now.getMilliseconds()).padStart(3, '0');
-    return `[${h}:${m}:${s}:${ms}]`;
-};
-
-// Map of standard console methods to patch
-const methods = ['log', 'info', 'warn', 'error'] as const;
-
-methods.forEach((method) => {
-    // Capture the native machine logging method
-    const original = console[method];
-
-    console[method] = (message?: any, ...optionalParams: any[]) => {
-        // 1. Format arguments exactly like standard Node.js console.log
-        const formattedMessage = util.format(message, ...optionalParams);
-
-        // 2. Prepend the simple H:M:S:ms timestamp
-        const timestamp = getTimestamp();
-
-        // 3. Send it out to the raw stream, preserving actual \n line breaks
-        original.apply(console, [timestamp, formattedMessage]);
-    };
-});
 process.on('uncaughtException', (error) => {
-    console.error('FATAL: Uncaught Exception ' + error.stack);
+    Logger.error('FATAL: Uncaught Exception ' + error.stack);
 });
 
 process.on('unhandledRejection', (error) => {
-    console.error('Unhandled promise, reason ' + error);
+    Logger.error('Unhandled promise, reason ' + error);
 });
 
-process.on("SIGTERM", () => shutdown("SIGTERM"));
-process.on("SIGINT", () => shutdown("SIGINT"));
+process.on("SIGTERM", () => Launcher.shutdown("SIGTERM"));
+process.on("SIGINT", () => Launcher.shutdown("SIGINT"));
 
-const apps: any[] = [];
+const host = process.env.HOST;
+const httpport = process.env.PORT_HTTP;
+const httpsport = process.env.PORT_HTTPS;
+const wsport = process.env.PORT_WS;
 
-async function startServers() {
-    if (process.env.WEBAPP === 'Y') {
-        const { SocketIO } = await import('./serverapps/socketio.js');
-        apps.push(await (new SocketIO() as any).start());
-    }
+export class Launcher {
+    static apps: Array<any> = [];
+    static counter = 0;
 
-    if (process.env.SERVERAPP === 'Y') {
-        const { WSServer } = await import('./serverapps/wsserver.js');
-        apps.push(await (new WSServer() as any).start());
-    }
-}
-
-await startServers();
-
-async function shutdown(signal) {
-    setTimeout(() => {
-        console.error("Forced shutdown due to timeout.");
-        process.exit(1);
-    }, 5000);
-
-    try {
-        for (const app of apps) {
-            await app.tearDown();
+    static async launch(): Promise<number> {
+        if (process.env.WEBHTTP === 'Y') {
+            const { WebApp } = await import('./apps/webapp.js');
+            const app_1 = new WebApp("WEBHTTP") as any;
+            this.apps.push(app_1);
+            await app_1.init(this.sioserver(false));
+            this.counter++;
         }
-    } catch (exception) {
-        console.error('Failed to tear down app ' + exception);
+
+        if (process.env.WEBHTTPS === 'Y') {
+            const { WebApp } = await import('./apps/webapp.js');
+            const app_2 = new WebApp("WEBHTTPS") as any;
+            await app_2.init(this.sioserver(true));
+            this.counter++;
+        }
+
+        if (process.env.SERVERAPP === 'Y') {
+            const { ServerApp } = await import('./apps/serverapp.js');
+            await (new ServerApp("SERVERAPP") as any).init();
+            this.counter++;
+        }
+
+        if (process.env.SUBPROCESSES === 'Y') {
+            const { ProcessApp } = await import('./apps/workerapp.js');
+            await (new ProcessApp('PROCESSES_1') as any).start();
+            this.counter++;
+        }
+
+        return this.counter;
     }
 
-    console.log("All Socket.IO connections cleared and HTTP server closed.");
-    process.exit(0);
+    static sioserver(https: boolean): SocketIO {
+        return new SocketIO({
+            host: host, port: https ? httpsport : httpport,
+            protocol: https ? 'https' : 'http'
+        });
+    }
+
+    static wsserver(): WSServer {
+        return new WSServer({ host: host, port: Number(wsport) });
+    }
+
+    static processserver(): void { }
+
+    static async shutdown(signal: string) {
+        Logger.log("Shutdown request for ");
+
+        setTimeout(() => {
+            console.error("Forced shutdown due to timeout.");
+            process.exit(1);
+        }, 5000);
+
+        try {
+            for (const app of this.apps) {
+                await app.tearDown();
+            }
+        } catch (exception) {
+            console.error('Failed to tear down app ' + exception);
+        }
+        console.log("All Socket.IO connections cleared and HTTP server closed.");
+        process.exit(0);
+    }
 }
+
+Launcher.launch()
+    .then((count: number) => Logger.log('applications launched successfully ' + count))
+    .catch(err => Logger.error('Failed to launch apps ' + err));

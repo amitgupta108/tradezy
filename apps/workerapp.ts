@@ -1,5 +1,5 @@
-import { App } from "../common/app.js";
-import { SubProcessLauncher } from '../serverapps/process.js';
+import { App } from "./app.js";
+import { SubProcessLauncher } from '../servers/process.js';
 import { MessagePort } from 'worker_threads';
 
 const processes = [
