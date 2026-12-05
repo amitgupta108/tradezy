@@ -1,9 +1,11 @@
 import { App } from "./app.js";
-import type { WSServer, WebSocket } from '../common/import.js';
+import { WSServer, WebSocket } from '../common/import.js';
 import type { EventService } from '../local/service/system/eventservice.js';
 import { ConfigService } from '../local/service/config/configservice.mjs';
 import type { Order, Quote } from '../local/utils/types.js';
-import { Launcher } from '../start.js'
+
+const wsport = process.env.PORT_WSS;
+const host = process.env.HOST;
 
 export class ServerApp extends App {
     wsserver?: WSServer;
@@ -15,11 +17,13 @@ export class ServerApp extends App {
     }
 
     async init() {
-        this.wsserver = Launcher.wsserver();
+        this.wsserver = new WSServer({ host: host, port: Number(wsport) });
         this.wsserver!.wss!.on('connection', (s: WebSocket) => {
             this.connect(s);
         });
         this.socketmap = new Map();
+
+        this.log(`${this.name} ServerApp initialized...`);
     }
 
     async startServices(name: string[]) {

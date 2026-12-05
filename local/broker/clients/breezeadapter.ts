@@ -1,3 +1,4 @@
+import { Logger } from "../../../common/logger.js";
 import { BreezeConnect } from 'breezeconnect';
 import { TPAdapter } from './adapter.js';
 import type { AuthData, Quote } from '../../utils/types.js';
@@ -16,7 +17,7 @@ export class BreezeAdapter extends TPAdapter {
             this.authData = authData;
             await this.connect();
 
-            this.log(`status: [${this.provider}-${this.isConnected}]`);
+            Logger.log(`status: [${this.provider}-${this.isConnected}]`);
         }
         return this.isConnected;
     }
@@ -30,12 +31,12 @@ export class BreezeAdapter extends TPAdapter {
             .then((resp: any) => {
                 this.isConnected = true;
                 this.isConnecting = false;
-                this.log('breeze session started ');
+                Logger.log('breeze session started ');
 
                 //this.breeze.wsConnect();
                 this.breeze.onTicks = this.handleTicks.bind(this);
             }).catch((error: any) => {
-                this.error('breeze connection error ' + error);
+                Logger.error('breeze connection error ' + error);
             });
     }
 

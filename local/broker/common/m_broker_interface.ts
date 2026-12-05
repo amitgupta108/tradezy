@@ -2,10 +2,11 @@ import { streamer } from '../../stream.js';
 import { Subscriptions, SubsTemplate } from '../../service/subscription/subscription.js';
 import { BrokerService } from '../../../common/service.js';
 import { ConfigService } from '../../service/config/configservice.mjs';
-import { toScrip } from '../../utils/constants.js';
+import { STOCKCODES, FUT_EXPIRIES, toScrip } from '../../utils/constants.js';
 import type { Scrip } from '../../utils/types.js';
 import type { EventService } from '../../service/system/eventservice.js';
 import type { SubsItem } from '../../service/subscription/subscription.js';
+import type { providerkey } from '../../service/auth/usergroup.js';
 
 export abstract class BrokerImpl extends BrokerService {
     adapter?: any;
@@ -28,9 +29,14 @@ export abstract class BrokerImpl extends BrokerService {
 }
 
 export abstract class BrokerMarketDataImpl extends BrokerImpl {
-    view_mode?: string;
+    view_mode?: providerkey;
     simpricefeed?: boolean = false;
     subscriptions: Subscriptions;
+    subscribers: Map<string, Set<string>> = new Map();
+    initialSubs = {
+        NIFTY: ['FUT', 'IDX', 'VIX'],
+        CRUDEOIL: ['FUT']
+    }
 
     abstract addListeners(): Promise<boolean>;
     abstract subscribe(appid: string, sc: any[], action: string, ...args: any[]): void;
@@ -40,17 +46,21 @@ export abstract class BrokerMarketDataImpl extends BrokerImpl {
     constructor(name: string) {
         super(name);
         this.subscriptions = new Subscriptions(this.name);
+
+        for (const sc of STOCKCODES) {
+            this.subscribers.set(sc, new Set());
+        }
     }
 
     async init() {
         if (!this.initialized) {
             this.view_mode = ConfigService.getKeyByFeature(this.name, 'view');
 
-            this.es.addListener(`${this.name}_unsub`, (appid, list) => {
+            this.es.addListener(`${this.name}_unsub`, (appid: string, list: any[]) => {
                 this.subscribe(appid, list, 'unsub');
             });
-            this.es.addListener('oc_unsub', (count) => {
-                this.subscriptions.autoUnsub(count);
+            this.es.addListener('oc_unsub', (count: number) => {
+                this.subscriptions.autoUnsub({ count: count });
             });
 
             await this.addListeners();
@@ -58,6 +68,23 @@ export abstract class BrokerMarketDataImpl extends BrokerImpl {
             return { status: 'success' };
         }
         return { status: 'already initialized' };
+    }
+
+    register(profile: any) {
+        this.subscribers.get(profile.stockCode)?.add(profile.appid);
+        this.es?.emit(`${this.name}_reg`, profile.stockCode);
+    }
+
+    subscribeInitial(stockCode: string) {
+        const keys = this.initialSubs[stockCode] ?? [];
+        const list = [] as { key: string, symbol: string }[]
+        for (const k of keys) {
+            if (k === 'FUT')
+                list.push({ key: 'FUT', symbol: stockCode + FUT_EXPIRIES[stockCode]['FIRST'] + 'FUT' });
+            else if (k === 'IDX' || k === 'VIX')
+                list.push({ key: 'IDX', symbol: stockCode })
+        }
+        //this.requestSubscription(list, 'subs');
     }
 
     startv2(appid: string, p) {

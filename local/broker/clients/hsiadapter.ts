@@ -1,4 +1,6 @@
+import { Logger } from '../../../common/logger.js';
 import { streamer } from '../../stream.js';
+import type { AuthData } from '../../utils/types.js';
 import { TPSocket } from "./adapter.js";
 
 export class KotakHSISocket extends TPSocket {
@@ -6,12 +8,12 @@ export class KotakHSISocket extends TPSocket {
         super('HSICLIENT', 'kotak');
     }
 
-    async onAuthData(authData) {
+    async onAuthData(authData: AuthData) {
         if (authData.date === new Date().toDateString()) {
             this.authData = authData;
-            await this.connect(`wss://${authData.baseUrl.substring(8)}/realtime`);
+            await this.connect(`wss://${authData!.baseUrl!.substring(8)}/realtime`);
         }
-        this.log(`status: [${this.provider}-${this.isConnected}]`);
+        Logger.log(`status: [${this.provider}-${this.isConnected}]`);
         return this.isConnected;
     }
 
@@ -22,12 +24,12 @@ export class KotakHSISocket extends TPSocket {
         });
     }
 
-    onError(error) {
+    onError(error: any) {
         streamer.broadcast('hb', { order_socket: this.ws?.readyState });
         this.emit('error', this.name, JSON.stringify({ error: error, code: 401 }));
     }
 
-    onClose(event) {
+    onClose(event: any) {
         streamer.broadcast('hb', { order_socket: this.ws?.readyState });
         this.emit('close', this.name, JSON.stringify({ error: event.reason, code: event.code }));
     }
@@ -35,10 +37,11 @@ export class KotakHSISocket extends TPSocket {
     authenticate() {
         const payload = `{type:cn,Authorization:${this.authData?.token},Sid:${this.authData?.sid},src:WEB}`;
         this.sendMessage(payload);
-        this.log('On open hsi ');
+        streamer.broadcast('hb', { order_socket: this.ws?.readyState });
+        Logger.log('On open hsi ');
     }
 
-    handleMessage(event) {
+    handleMessage(event: MessageEvent) {
         const data = event.data;
         const message = JSON.parse(data.toString());
         if (message.type !== 'cn')
@@ -47,7 +50,7 @@ export class KotakHSISocket extends TPSocket {
             this.startHeartbeat();
     }
 
-    subscribe(types, action) {
+    subscribe(types: any, action: any) {
         this.ws?.send(JSON.stringify({ types: types, action: action }));
     }
 }

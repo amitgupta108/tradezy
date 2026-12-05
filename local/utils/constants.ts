@@ -6,6 +6,8 @@ import type { Scrip } from './types.js';
 export const STOCKCODES = ['NIFTY', 'CRUDEOIL'];
 
 export const {
+    OPT_EXPIRIES,
+    FUT_EXPIRIES,
     OPT_CONFIG,
     EXCHANGES,
     STRIKE_SIZE,

@@ -1,21 +1,21 @@
 import { Logger } from "./logger.js";
 export abstract class Generic {
 
-    logEnabled: boolean;
-    name: string;
+    private logEnabled: boolean;
+    protected name: string;
 
     constructor(name: string) {
         this.name = name;
         this.logEnabled = true;
     }
 
-    log(...args: string[]) {
+    log(...args: any[]) {
         if (this.logEnabled) {
             Logger.log(`[${this.name}]`, ...args);
         }
     }
 
-    error(...args: string[]) {
+    error(...args: any[]) {
         if (this.logEnabled) {
             Logger.error(`[${this.name}]`, ...args);
         }

@@ -1,24 +1,15 @@
+import { ConfigParent } from './configparent.js';
 import { tp_services, modes, providers } from '../../utils/constants.js';
 
-export class ConfigService {
+export class ConfigService extends ConfigParent {
 
     static className = 'CONFIGSERVICE';
-    static logEnabled = true;
     static services = tp_services;
     static modes = modes;
     static providers = providers;
-    static initialized = false;
 
-    static log(...args) {
-        if (this.logEnabled) {
-            console.log(`[${this.className}]`, ...args);
-        }
-    }
-
-    static error(...args) {
-        if (this.logEnabled) {
-            console.error(`[${this.className}]`, ...args);
-        }
+    constructor() {
+        super(ConfigService.className);
     }
 
     static async initializeAll() {

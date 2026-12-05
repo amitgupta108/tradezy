@@ -8,7 +8,8 @@ import { Readable } from 'node:stream';
 import { ConfigService } from './config/configservice.mjs';
 import { filePaths, filters, tp_filters } from '../utils/constants.js';
 import { BrokerService } from '../../common/service.js';
-import { STATIC_DATA_PATH } from '../../../dist/common/path.js';
+import { WEB_DATA_PATH } from '../../../dist/common/path.js';
+
 const FIELD_MAP = {
 	pSymbol: 'token',
 	pExchSeg: 'exchangeSegment',
@@ -23,7 +24,7 @@ const keys_kept = new Set(Object.keys(FIELD_MAP));
 const todayStr = new Date().toISOString().split('T')[0];
 const PREFIX = 'scrips_';
 const EXTENSION = '.ndjson';
-const cacheFilePath = path.join(STATIC_DATA_PATH, `${PREFIX}${todayStr}${EXTENSION}`);
+const cacheFilePath = path.join(WEB_DATA_PATH, `${PREFIX}${todayStr}${EXTENSION}`);
 
 function getUpdatedUrl(url) {
 	const dateRegex = /\d{4}-\d{2}-\d{2}/;
@@ -44,11 +45,10 @@ async function clearStaleCacheFiles() {
 	console.log('Running background garbage collection on stale disk caches...');
 
 	try {
-		const files = await fsp.readdir(STATIC_DATA_PATH);
-
+		const files = await fsp.readdir(WEB_DATA_PATH);
 		for (const file of files) {
 			if (file.endsWith(EXTENSION) && !file.includes(todayStr)) {
-				await fsp.unlink(path.join(STATIC_DATA_PATH, file));
+				await fsp.unlink(path.join(WEB_DATA_PATH, file));
 				console.log(`[GC] Deleted stale cache file from disk: ${file}`);
 			}
 		}

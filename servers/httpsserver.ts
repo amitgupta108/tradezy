@@ -93,7 +93,7 @@ export class HTTPServer extends Generic {
     }
 
     handleWebResRequest(pathname: string, res: ServerResponse) {
-        let filePath = path.join(WEB_ROOT_PATH, pathname.replace('/v1/', ''));
+        let filePath = path.join(WEB_ROOT_PATH, pathname);
         const ext = path.extname(filePath).toLowerCase().slice(1) as string;
         const contentType = mimeTypes[ext] || 'application/octet-stream';
 

@@ -2,7 +2,7 @@ import { ConfigService } from '../../service/config/configservice.mjs';
 import { BrokerTradeServiceImpl } from '../common/t_broker_interface.js';
 import { EXCHANGES } from '../../utils/constants.js';
 import { KotakAdapter } from '../clients/KotakAdapter.js';
-import { KotakHSISocket } from '../clients/HSIClient.mjs';
+import { KotakHSISocket } from '../clients/hsiadapter.js';
 import type { Order, ExOrder } from '../../utils/types.js';
 
 export class KotakNeoTradeService extends BrokerTradeServiceImpl {

@@ -1,3 +1,4 @@
+import { Logger } from "../../../common/logger.js";
 import { TPSocket } from "./adapter.js";
 import type { AuthData, Quote } from "../../utils/types.js";
 import { NetworkProxy } from "../../utils/networkproxy.js";
@@ -34,7 +35,7 @@ export class ReplaySocket extends TPSocket {
     }
 
     onClose(event) {
-        this.log('close', JSON.stringify({ error: event.reason, code: event.code }));
+        Logger.log('close', JSON.stringify({ error: event.reason, code: event.code }));
     }
 
     handleMessage(q: Quote, appid: string): void {

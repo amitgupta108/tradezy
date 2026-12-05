@@ -1,26 +1,21 @@
 import { App } from "./app.js";
 import { SubProcessLauncher } from '../servers/process.js';
 import { MessagePort } from 'worker_threads';
-
-const processes = [
-    { type: 'ALGO', name: 'ORDERBASED', active: true, file: 'ORDER_ALGO_FILE' },
-    { type: 'ALGO', name: 'PRICEBASED', active: false, file: 'PRICE_ALGO_FILE' },
-    { type: 'SERVER', name: 'ORDERSERVER', active: false, file: 'ORDER_SERVER_FILE' },
-    { type: 'SERVER', name: 'INDICATORSERVER', active: false, file: 'INDICATOR_SERVER_FILE' }
-]
+import process_config from '../../data/process_config.json' with { type: 'json' };
 
 export class ProcessApp extends App {
+    private processes: any[] = [];
     private processList: Map<string, SubProcessLauncher> = new Map();
 
     constructor(name: string) {
         super(name);
+        this.processes = process_config.processes;
     }
 
     async init() {
-        for (const p of processes) {
-            if (p.active) {
-                const launcher = new SubProcessLauncher(p.name, p.file!);
-                processes[p.name].ref = launcher;
+        for (const p of this.processes) {
+            if (p.launch) {
+                const launcher = new SubProcessLauncher(p.name, p.launchdir!);
                 this.processList.set(p.name, launcher);
 
                 launcher.process?.on('connection', (id: string, port: MessagePort) => {

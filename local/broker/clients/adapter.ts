@@ -1,9 +1,11 @@
+import { Logger } from "../../../common/logger.js";
 import { EventEmitter } from "node:events";
 import type { AuthData } from '../../utils/types.js'
 import { WebSocket } from "ws";
 import { ConfigService } from "../../service/config/configservice.mjs";
 import type { NetworkProxy } from "../../utils/networkproxy.js";
-
+import type { EventService } from "../../service/system/eventservice.js";
+/*
 abstract class BasicAdapter extends EventEmitter {
     logEnabled: boolean = true;
     name: string;
@@ -44,21 +46,41 @@ abstract class BasicAdapter extends EventEmitter {
         }
     }
 }
+*/
 
-export abstract class TPAdapter extends BasicAdapter {
-    static instance?: typeof TPAdapter;
+export interface StreamOptions {
+    stockCode: string,
+    action: string,
+    types: string[],
+    expiries: string[],
+    strikes: number
+}
+
+export abstract class TPAdapter extends EventEmitter {
+    static instance?: typeof TPAdapter | typeof TPSocket;
+
+    name: string;
+    provider: string;
+    authData?: AuthData;
+    isConnecting: boolean = false;
+    isConnected: boolean = false;
+    es?: EventService;
+
+    abstract onAuthData(authData: AuthData): Promise<boolean>;
 
     constructor(name: string, provider: string) {
-        super(name, provider);
+        super();
+        this.name = name;
+        this.provider = provider;
         if (new.target.instance)
             throw new Error(this.constructor.name + ' cannot be instantiated using new. Use getInstance() method.');
     }
 
-    static async getInstance<T extends TPAdapter>(this: new () => T): Promise<typeof TPAdapter> {
-        const targetclassdef = this as unknown as typeof TPAdapter;
+    static async getInstance<T extends TPAdapter>(this: new () => T): Promise<typeof TPAdapter | typeof TPSocket> {
+        const targetclassdef = this as unknown as { instance?: typeof TPAdapter | typeof TPSocket };
         try {
             if (!targetclassdef.instance) {
-                targetclassdef.instance = new this() as unknown as typeof TPAdapter;
+                targetclassdef.instance = new this() as unknown as typeof TPAdapter | typeof TPSocket;
                 await (targetclassdef.instance as any).init();
             }
             return targetclassdef.instance;
@@ -67,15 +89,27 @@ export abstract class TPAdapter extends BasicAdapter {
             throw error;
         }
     }
+
+    async init() {
+        this.es = ConfigService.getServiceByName('EVENTSERVICE');
+        this.es?.addListener(`${this.provider}_auth`, async (authData: AuthData) => {
+            if (!this.isConnected)
+                await this.onAuthData(authData as AuthData);
+        });
+
+        const authservice = ConfigService.getServiceByName('AUTHSERVICE');
+        const authData = await authservice.authdata(this.provider);
+
+        await this.onAuthData(authData!);
+    }
 }
 
-export abstract class TPSocket extends BasicAdapter {
-    static instance?: typeof TPSocket;
-
+export abstract class TPSocket extends TPAdapter {
     abstract onOpen(): void;
     abstract onClose(event: any): void;
     abstract handleMessage(data: any, ...args: any[]): void;
     abstract subscribe(symbols: string[], action: string, ...args: any[]): void;
+
     autoReconnect: boolean = true;
     maxRetries: number = 5;
     retryDelay: number = 3000;
@@ -86,29 +120,20 @@ export abstract class TPSocket extends BasicAdapter {
     url?: string;
     ws?: WebSocket | NetworkProxy;
 
+    substypes = {
+        NIFTY: ['IDX', 'VIX', 'FUT', 'OPT'],
+        CRUDEOIL: ['FUT', 'OPT']
+    } as any;
+
     constructor(name: string, provider: string) {
         super(name, provider);
         if (new.target.instance)
             throw new Error(this.constructor.name + ' cannot be instantiated using new. Use getInstance() method.');
     }
 
-    static async getInstance<T extends TPSocket>(this: new () => T): Promise<typeof TPSocket> {
-        const targetclassdef = this as unknown as typeof TPSocket;
-        try {
-            if (!targetclassdef.instance) {
-                targetclassdef.instance = new this() as unknown as typeof TPSocket;
-                await (targetclassdef.instance as any).init();
-            }
-            return targetclassdef.instance;
-        } catch (error) {
-            (targetclassdef.instance! as any).error('Error in TPSocket getInstance: ' + error);
-            throw error;
-        }
-    }
-
     async connect(url: string, autoreconnection: boolean = false) {
         if (this.isConnected || this.isConnecting) {
-            this.log('Already connected or connecting');
+            Logger.log('Already connected or connecting');
             return;
         }
         this.isConnecting = true;
@@ -119,7 +144,7 @@ export abstract class TPSocket extends BasicAdapter {
                     this.isConnecting = false;
                     this.isConnected = true;
                     this.url = url;
-                    this.log('WebSocket connected');
+                    Logger.log('WebSocket connected');
                     this.onOpen();
                     this.emit('open', this.reconnectAttempts);
                     if (!autoreconnection)
@@ -132,14 +157,14 @@ export abstract class TPSocket extends BasicAdapter {
                 });
 
                 this.ws.addEventListener('error', (error) => {
-                    this.log('WebSocket error:', JSON.stringify(error));
+                    Logger.log('WebSocket error:', JSON.stringify(error));
                     this.emit('error', error);
                     this.onError(error);
                     this.isConnecting = false;
                 });
 
                 this.ws.addEventListener('close', (event: any) => {
-                    this.log('WebSocket closed:', JSON.stringify(event));
+                    Logger.log('WebSocket closed:', JSON.stringify(event));
                     this.isConnected = false;
                     this.isConnecting = false;
                     this.emit('close', event);
@@ -149,7 +174,7 @@ export abstract class TPSocket extends BasicAdapter {
             }
             catch (error: any) {
                 this.isConnecting = false;
-                this.log('WebSocket creation failed:', error.code + " " + error.message);
+                Logger.log('WebSocket creation failed:', error.code + " " + error.message);
                 reject(error.code + " " + error.message);
             }
         });
@@ -157,7 +182,7 @@ export abstract class TPSocket extends BasicAdapter {
 
     sendMessage(data: any) {
         if (!this.ws || !this.isConnected) {
-            this.log('Cannot send message: not connected');
+            Logger.log('Cannot send message: not connected');
             return;
         }
         this.ws.send(data);
@@ -176,7 +201,7 @@ export abstract class TPSocket extends BasicAdapter {
     }
 
     onError(error: any) {
-        this.error(`Error in ${this.name} - ${JSON.stringify(error)}`);
+        Logger.error(`Error in ${this.name} - ${JSON.stringify(error)}`);
     }
 
     handleReconnect() {
@@ -185,18 +210,18 @@ export abstract class TPSocket extends BasicAdapter {
 
         this.clearReconnectTimer();
         if (this.reconnectAttempts >= this.maxRetries) {
-            this.log('Max reconnection attempts reached');
+            Logger.log('Max reconnection attempts reached');
             this.emit('reconnect_failed');
             return;
         }
         this.reconnectAttempts++;
         const delay = this.retryDelay * Math.pow(2, this.reconnectAttempts - 1);
-        this.log(`Reconnecting in ${delay}ms (attempt ${this.reconnectAttempts}/${this.maxRetries})`);
+        Logger.log(`Reconnecting in ${delay}ms (attempt ${this.reconnectAttempts}/${this.maxRetries})`);
         this.reconnectTimer = setTimeout(() => {
-            this.log(`Reconnection attempt ${this.reconnectAttempts}`);
+            Logger.log(`Reconnection attempt ${this.reconnectAttempts}`);
             this.emit('reconnecting', this.reconnectAttempts);
             this.connect(this.url!, true).catch((err) => {
-                this.log('Reconnection failed:', err);
+                Logger.log('Reconnection failed:', err);
             });
         }, delay);
     }

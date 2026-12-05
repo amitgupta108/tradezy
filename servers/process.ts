@@ -1,19 +1,20 @@
 import { Worker } from 'node:worker_threads';
 import path from 'path';
-import fs from 'fs';
 import { MessagePort } from 'node:worker_threads';
 import { randomUUID } from 'node:crypto';
 import { EventEmitter } from 'events';
 import { PROCESS_PATH } from '../common/path.js';
+import { readFileSync, existsSync } from 'node:fs';
+import { parseEnv } from 'node:util';
 
 export class SubProcessManager extends EventEmitter {
     name: string;
     child: Worker;
     connections: Map<string, [MessagePort, MessagePort]> = new Map();
-    constructor(filepath: string, name: string) {
+    constructor(filepath: string, name: string, config: any) {
         super();
         this.name = name;
-        this.child = new Worker(filepath, { name: name });
+        this.child = new Worker(filepath, { name: name, env: config });
 
         this.child.on('error', (err) => {
             console.error(`${this.name} Worker encountered an unhandled error:`, err);
@@ -46,17 +47,18 @@ export class SubProcessManager extends EventEmitter {
 export class SubProcessLauncher {
 
     name: string;
-    file: string;
+    startFile: string;
     process?: SubProcessManager;
 
-    constructor(name: string, file: string) {
+    constructor(name: string, launchdir: string) {
         this.name = name;
-        this.file = file;
-        const filePath = path.join(PROCESS_PATH, process.env[file]!)!;
-        if (!filePath || !fs.existsSync(filePath))
+        this.startFile = launchdir + '/start.js';
+        const filePath = path.join(PROCESS_PATH, this.startFile);
+        if (!filePath || !existsSync(filePath))
             return;
 
-        this.process = new SubProcessManager(filePath, name);
+        const config = parseEnv(readFileSync(path.join(PROCESS_PATH, launchdir, 'data', '.env'), 'utf8'));
+        this.process = new SubProcessManager(filePath, name, config);
     }
 
     async init() {
