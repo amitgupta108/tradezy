@@ -1,46 +1,41 @@
 import { ConfigService } from '../../service/config/configservice.mjs';
+import { Configurations } from '../../service/config/configurations.js';
+import { ScripStore } from '../../service/scripstore.js';
 import { PacketParser, MESSAGE_CODES, EXCHANGE_SEGMENTS } from '../../utils/PacketParser.js';
 import type { AuthData, Quote } from '../../utils/types.js';
-import { Logger } from '../../../common/logger.js';
 import { TPSocket, type StreamOptions } from './adapter.js';
 import { EXCHANGES, FUT_EXPIRIES, OPT_EXPIRIES, STRIKE_SIZE } from '../../utils/constants.js';
 
 export class KMDClient extends TPSocket {
-    dividers: any;
-    symbols: Map<string, any> = new Map();
+    dividers: { [key: string]: { key: 'divider'; value: number }[] } = {};
+    subscribedSymbols: Map<string, string> = new Map();
     lastQs: Map<string, Quote> = new Map();
-
+    store?: ScripStore;
     constructor() {
-        super('KMDCLIENT', 'kotak');
-        this.dividers = null;
-    }
-
-    async onAuthData(authData: AuthData) {
-        if (authData.date === new Date().toDateString()) {
-            this.authData = authData;
-            await this.connect(this.authData.feedUrl!);
-        }
-        Logger.log(`status: [${this.provider}-${this.isConnected}]`);
-        return this.isConnected;
+        super('KMDCLIENT', 'KOTAK');
     }
 
     onOpen() {
         this.authenticate();
     }
 
-    authenticate() {
-        const authPayload = {
-            user: process.env.kotak_ucc,
-            auth: this.authData!.sid,
-            format: 'native_batch',
-            source: 'NEOTRADEAPI',
+    onClose(event: any): void {
+        this.log(`${this.provider}-Socket closed`, event);
+    }
+
+    async onAuthData(authData: AuthData) {
+        this.store = ConfigService.getServiceByName('SCRIPSTORE') as ScripStore;
+        if (authData.date === new Date().toDateString()) {
+            this.authData = authData;
+            if (!(this.isConnected || this.isConnecting))
+                await this.connect(this.authData.feedUrl!);
         }
-        this.sendMessage(JSON.stringify(authPayload));
-        Logger.log('Authentication request sent');
+        this.log(`status: [${this.provider}-${this.isConnected}]`);
+        return this.isConnected;
     }
 
     onUserReg(stockCode: string) {
-        const configurations = ConfigService.getServiceByName('CONFIGURATIONS') as any;
+        const configurations = ConfigService.getServiceByName('CONFIGURATIONS') as Configurations;
         const isMktOpen = configurations.isMarketOpen(EXCHANGES[stockCode]);
 
         if (isMktOpen && this.isConnected)
@@ -51,6 +46,17 @@ export class KMDClient extends TPSocket {
                 expiries: [OPT_EXPIRIES[stockCode]['FIRST']],
                 strikes: 10
             }] as StreamOptions[]);
+    }
+
+    private authenticate() {
+        const authPayload = {
+            user: process.env.kotak_ucc,
+            auth: this.authData!.sid,
+            format: 'native_batch',
+            source: 'NEOTRADEAPI',
+        }
+        this.sendMessage(JSON.stringify(authPayload));
+        this.log('Authentication request sent');
     }
 
     handleMessage(event: MessageEvent) {
@@ -73,60 +79,76 @@ export class KMDClient extends TPSocket {
             this.handleJSONResponse(JSON.parse(input));
         }
         catch (error: any) {
-            Logger.log('Error handling message:', error);
+            this.log('Error handling message:', error);
         }
     }
 
-    handleIndexQuotes(packet: Buffer, headers: number[]) {
-        const parsed = PacketParser.decodeIndex(packet, this.dividers[EXCHANGE_SEGMENTS[headers[1]]]) as any;
-        this.lastQs.set(parsed.symbol, parsed);
-        this.emit('IDX', parsed);
+    private handleIndexQuotes(packet: Buffer, headers: number[]) {
+        const parsed = PacketParser.decodeIndex(packet, this.dividers[EXCHANGE_SEGMENTS[headers[1]]]['divider']) as any;
+        parsed.symbol = this.store?.getSymbol(this.provider, parsed.token);
+        this.lastQs.set(parsed.symbol!, parsed);
+        this.eventer.emit('IDX', parsed as Quote);
     }
 
-    handleScripQuotes(packet: Buffer, headers: number[]) {
+    private handleScripQuotes(packet: Buffer, headers: number[]) {
         let parsed: any;
         if (headers[3] === 1) {
-            parsed = PacketParser.decodeMini(packet, this.dividers[EXCHANGE_SEGMENTS[headers[1]]]);
-            this.emit('FUT', parsed)
+            parsed = PacketParser.decodeMini(packet, this.dividers[EXCHANGE_SEGMENTS[headers[1]]]['divider']);
+            parsed.symbol = this.store?.getSymbol(this.provider, parsed.token);
+            this.eventer.emit('FUT', parsed as Quote);
         }
         else if ([2, 4, 8, 16].includes(headers[3])) {
-            parsed = PacketParser.decodeMarketPicture(packet, headers[3], this.dividers[EXCHANGE_SEGMENTS[headers[1]]]);
-            this.emit('OPT', parsed);
+            parsed = PacketParser.decodeMarketPicture(packet, headers[3], this.dividers[EXCHANGE_SEGMENTS[headers[1]]]['divider']);
+            parsed.symbol = this.store?.getSymbol(this.provider, parsed.token);
+            this.eventer.emit('OPT', parsed as Quote);
         }
     }
 
-    handleJSONResponse(parsed: any) {
-        if (parsed.message_code === 1117 || parsed.message_code === 1119) {
+    private handleJSONResponse(parsed: any) {
+        //if (parsed.message_code === 1117 || parsed.message_code === 1119) {
+        if (parsed.message_code === 1119) {
             this.dividers = parsed.exchanges;
-            this.snapshot(['nse_cm|Nifty 50'], 'Indices', false);
-
+            /*
+            for (const s of STOCKCODES) {
+                const type = s.endsWith('FUT') ? 'Scrips' : (s.endsWith('CE') || s.endsWith('PE')) ? 'Scrips' : 'Indices'
+                const ks = this.getKotakSymbol(s);
+                if(ks) this.snapshot([ks], type, true);
+            }
+            */
             this.es?.addListener('KOTAKLIVEVIEW_reg', async (stockCode: string) => {
                 this.onUserReg(stockCode);
             });
         }
         else
-            Logger.log('Parsed JSON message:', JSON.stringify(parsed));
+            this.log('Parsed JSON message:', JSON.stringify(parsed));
     }
 
-    handleResponse(packet: Buffer, headers: number[]) {
+    private handleResponse(packet: Buffer, headers: number[]) {
         let parsed: any;
         if (headers[0] === MESSAGE_CODES.MARKET_STATUS)
             parsed = PacketParser.decodeMarketStatus(packet, headers[1]);
         else if (headers[0] === MESSAGE_CODES.CAS_CHANGE)
-            parsed = PacketParser.decodeCasChange(packet, headers[1], this.dividers[EXCHANGE_SEGMENTS[headers[1]]]);
+            parsed = PacketParser.decodeCasChange(packet, headers[1], this.dividers[EXCHANGE_SEGMENTS[headers[1]]]['divider']);
         else
-            Logger.log('Unknown message code:', MESSAGE_CODES[headers[0]]);
+            this.log('Unknown message code:', MESSAGE_CODES[headers[0]]);
 
-        this.emit(MESSAGE_CODES[headers[0]], parsed);
+        this.eventer.emit(MESSAGE_CODES[headers[0]], parsed);
     }
 
-    onClose(event: any): void {
-        Logger.log(`${this.provider}-Socket closed`, event);
+    getSubsSymbol(symbol: string, filterSubs: boolean = true): string | undefined {
+        if (filterSubs && this.subscribedSymbols.has(symbol))
+            return undefined;
+
+        const requestToken = this.store?.getSubsRequest(this.provider, symbol);
+        if (requestToken)
+            this.subscribedSymbols.set(symbol, requestToken);
+        return requestToken;
     }
-    // ==================== PUBLIC API ====================
+    // ========================================= PUBLIC API ================================================================
     snapshot(scrips: string[] | string, type: string = '', lite: boolean = false) {
         const scripStr = Array.isArray(scrips) ? scrips.join(',') : scrips;
-        Logger.log('Requesting scrip snapshot:', scripStr);
+        if (!scripStr || scripStr === '') return;
+        this.log('Requesting scrip snapshot:', scripStr);
         const request = {
             event: 'snapshot' + type + (lite ? 'Lite' : ''),
             inputtoken: scripStr,
@@ -136,13 +158,40 @@ export class KMDClient extends TPSocket {
 
     subscribe(scrips: string[] | string, type: string = '', action: string, lite: boolean = false) {
         const scripStr = Array.isArray(scrips) ? scrips.join(',') : scrips;
+        if (!scripStr || scripStr === '') return;
+
         const event = (['subs', 'subscribe'].includes(action) ? 'subscribe' : 'unsubscribe') + type + (lite ? 'Lite' : '');
-        Logger.log('Subscribe scrips:', event + ' ' + scripStr);
+        this.log('Subscribe scrips:', event + ' ' + scripStr);
         const request = {
             event: event,
             inputtoken: scripStr,
         }
         this.sendMessage(JSON.stringify(request));
+    }
+
+    subsAction(symbols: string[], action: string) {
+        if (!this.isConnected) {
+            this.log('Not connected to KMD socket');
+            return;
+        }
+
+        const lite: string[] = []; const idx: string[] = []; const full: string[] = [];
+
+        for (const s of symbols) {
+            const type = s.endsWith('FUT') ? 'FUT' : (s.endsWith('CE') || s.endsWith('PE')) ? 'OPT' : 'IDX'
+            const ks = this.getSubsSymbol(s, true);
+            if (!ks) continue;
+            if (type === 'FUT')
+                lite.push(ks)
+            else if (type === 'IDX')
+                idx.push(ks)
+            else if (type === 'OPT')
+                full.push(ks)
+        }
+
+        this.subscribe(lite, 'Scrips', action, true)
+        this.subscribe(idx, 'Indices', action, false)
+        this.subscribe(full, 'Scrips', action, false)
     }
 
     streamAction(options: StreamOptions[]) {

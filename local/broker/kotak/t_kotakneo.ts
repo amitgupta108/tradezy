@@ -1,13 +1,14 @@
 import { ConfigService } from '../../service/config/configservice.mjs';
 import { BrokerTradeServiceImpl } from '../common/t_broker_interface.js';
 import { EXCHANGES } from '../../utils/constants.js';
-import { KotakAdapter } from '../clients/KotakAdapter.js';
-import { KotakHSISocket } from '../clients/hsiadapter.js';
+import { KotakAdapter } from '../clients/kotakadapter.js';
+import { KotakHSISocket } from '../clients/hsisocket.js';
 import type { Order, ExOrder } from '../../utils/types.js';
 
 export class KotakNeoTradeService extends BrokerTradeServiceImpl {
-    notifier: any;
-    scripstore: any;
+    notifier?: any;
+    scripstore?: any;
+    adapter?: KotakAdapter;
 
     constructor(name: string) {
         super(name);
@@ -15,7 +16,7 @@ export class KotakNeoTradeService extends BrokerTradeServiceImpl {
     }
 
     async init() {
-        this.adapter = await KotakAdapter.getInstance();
+        this.adapter = await KotakAdapter.getInstance() as any as KotakAdapter;
         this.notifier = await KotakHSISocket.getInstance();
         this.notifier.addListener('order', (msg: any) => {
             this.notifyOrder(msg);
@@ -27,7 +28,7 @@ export class KotakNeoTradeService extends BrokerTradeServiceImpl {
     async placeOrder(order: Order, modify = false) {
         const korder = this.toKotakOrder(order);
         const action = modify ? 'modify' : 'order';
-        const response = await this.adapter.post(action, korder);
+        const response = await this.adapter!.post(action, korder);
 
         if (response.ok) {
             const result = (await response.json());
@@ -65,15 +66,15 @@ export class KotakNeoTradeService extends BrokerTradeServiceImpl {
     }
 
     async cancelOrder(appid: string, orderid: string) {
-        const response = await this.adapter.post('cancel', { on: orderid });
+        const response = await this.adapter!.post('cancel', { on: orderid });
         if (response.ok)
             return (await response.json());
 
-        return { stat: 'NOT_OK', emsg: response.errMsg };
+        return { stat: 'NOT_OK', emsg: response.statusText };
     }
 
     async orderbook(appid: string, stockCode: string) {
-        const response = await this.adapter.get('orderbook');
+        const response = await this.adapter!.get('orderbook');
         if (!response.ok) {
             this.log('error calling orderbook api ' + response.status + ' ' + response.statusText);
             return { status: 'error', reason: 'error calling orderbook api ' + response.status + ' ' + response.statusText };
@@ -96,7 +97,7 @@ export class KotakNeoTradeService extends BrokerTradeServiceImpl {
     }
 
     async positions(appid: string, stockCode: string, cf = true) {
-        const response = await this.adapter.get('positions');
+        const response = await this.adapter!.get('positions');
         let positions;
         if (response.ok) {
             const position_json = (await response.json());

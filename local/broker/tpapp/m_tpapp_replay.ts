@@ -3,13 +3,14 @@ import { BrokerMarketDataImpl } from '../common/m_broker_interface.js';
 
 export class TPMarketReplay extends BrokerMarketDataImpl {
 
+    adapter?: ReplaySocket;
     constructor(name: string) {
         super(name);
     }
 
     async addListeners(): Promise<boolean> {
-        this.adapter = await ReplaySocket.getInstance();
-        this.adapter.addListener('quote', (q: any, appid: string) => {
+        this.adapter = await ReplaySocket.getInstance() as any as ReplaySocket;
+        this.adapter!.addListener('quote', (q: any, appid: string) => {
             this.onQuotes(q, appid);
         });
         return true;

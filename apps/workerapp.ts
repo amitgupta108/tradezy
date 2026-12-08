@@ -1,7 +1,7 @@
 import { App } from "./app.js";
 import { SubProcessLauncher } from '../servers/process.js';
 import { MessagePort } from 'worker_threads';
-import process_config from '../../data/process_config.json' with { type: 'json' };
+import apps_config from '../../data/apps_config.json' with { type: 'json' };
 
 export class ProcessApp extends App {
     private processes: any[] = [];
@@ -9,7 +9,7 @@ export class ProcessApp extends App {
 
     constructor(name: string) {
         super(name);
-        this.processes = process_config.processes;
+        this.processes = apps_config.workerapp.processes;
     }
 
     async init() {

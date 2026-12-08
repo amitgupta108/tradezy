@@ -1,8 +1,9 @@
 import { ConfigService } from "./configservice.mjs";
 import type { IExpiries, TExpiriesSet } from '../../utils/types.js';
-import { EXCHANGES, STOCKCODES } from "../../utils/constants.js";
-import { KotakAdapter } from "../../broker/clients/KotakAdapter.js";
+import { EXCHANGES, STOCKCODES, FUT_EXPIRIES } from "../../utils/constants.js";
+import { KotakAdapter } from "../../broker/clients/kotakadapter.js";
 import { UserService } from "../../../common/service.js";
+import { PersistenceService } from "../system/persistence.js";
 
 export class Configurations extends UserService {
     expiries: TExpiriesSet = {
@@ -22,9 +23,9 @@ export class Configurations extends UserService {
     }
 
     async init(): Promise<{ status: string }> {
-        return await new Promise(async (resolve, reject) => {
+        return new Promise(async (resolve, reject) => {
             try {
-                this.ps = ConfigService.getServiceByName('PERSISTSERVICE');
+                this.ps = ConfigService.getServiceByName('PERSISTSERVICE') as PersistenceService;
                 for (const stock of STOCKCODES) {
                     for (const type of ['FUTURES', 'OPTIONS']) {
                         this.expiries[stock][type] = await this.loadExpiries(stock, type);
@@ -42,12 +43,14 @@ export class Configurations extends UserService {
 
         let dates: string[] | undefined;
         if (!this.expiries[stockCode][type] || this.expiries[stockCode][type].length < 2)
-            dates = await this.fetchExpiries(stockCode, type)
+            dates = await this.fetchExpiries(stockCode, type) as string[]
         else if (Date.now() > (new Date(this.expiries[stockCode][type][0]).getTime() + 16 * 60 * 60 * 1000))
             dates?.shift();
 
-        if (dates !== undefined)
+        if (dates && dates.length > 0)
             this.persistExpiries(stockCode, type, dates);
+
+        return this.expiries[stockCode][type];
     }
 
     private async persistExpiries(stockCode: string, type: string, dates: string[]) {
@@ -69,29 +72,37 @@ export class Configurations extends UserService {
         return [];
     }
 
-    getExpiries(stockCode: string, type: string | undefined): string[] | IExpiries {
-        if (type !== undefined)
-            return this.expiries[stockCode][type] as string[];
+    async getExpiries(stockCode: string, type: string = 'OPTIONS') {
+        if (this.expiries[stockCode] && this.expiries[stockCode][type]?.length >= 2)
+            return this.expiries[stockCode][type];
         else
-            return this.expiries[stockCode] as any;
+            return await this.loadExpiries(stockCode, type);
     }
 
-    isMarketOpen(exchange: string): boolean {
+    getUnderlying(stockCode: string): string {
+        return stockCode === 'CRUDEOIL' ? stockCode + FUT_EXPIRIES[stockCode]['FIRST'] + 'FUT' : stockCode;
+    }
+
+    isMarketOpen(stockCode: string): { status: boolean, underlying: string } {
         const now = new Date();
         const day = now.getDay();
         const time = now.getHours() * 60 + now.getMinutes();
 
         const isHoliday = day === 0 || day === 6;
-        const marketTimes = this.marketTimings[exchange];
+        const marketTimes = this.marketTimings[EXCHANGES[stockCode]];
+        const underlying = this.getUnderlying(stockCode);
 
-        if (isHoliday || !marketTimes) return false;
-        return marketTimes.some(range => {
-            const [start, end] = range;
+        if (!isHoliday && marketTimes) {
+            const [start, end] = marketTimes;
             const startTime = start[0] * 60 + start[1];
             const endTime = end[0] * 60 + end[1];
-            return time >= startTime && time < endTime;
-        });
+            const status = time >= startTime && time < endTime;
+
+            return { status: status, underlying: underlying };
+        }
+        return { status: false, underlying: underlying };
     }
+
     async tearDown(): Promise<any> {
         return true;
     }

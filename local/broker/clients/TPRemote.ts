@@ -1,4 +1,3 @@
-import { Logger } from "../../../common/logger.js";
 import { TPAdapter } from './adapter.js';
 import type { AuthData, AuthHeaders } from '../../utils/types.js';
 import { Socket, io } from 'socket.io-client';
@@ -15,7 +14,7 @@ export class TPRemoteAdapter extends TPAdapter {
     };
 
     constructor() {
-        super('TPREMOTE', 'tpapp');
+        super('TPREMOTE', 'TPAPP');
     }
 
     async onAuthData(authData: AuthData) {
@@ -93,15 +92,15 @@ export class TPRemoteAdapter extends TPAdapter {
 
     registerHandlers() {
         this.socket?.on('connect', () => {
-            Logger.log('On tpsocket open ');
+            this.log('On tpsocket open ');
         });
 
         this.socket?.on('quote', (data) => {
-            this.emit('quote', data);
+            //this.eventer.emit('quote', data);
         });
 
         this.socket?.on('disconnect', (code: any, reason: any) => {
-            Logger.log("connection closed tpsocket " + code + " " + reason);
+            this.log("connection closed tpsocket " + code + " " + reason);
         });
     }
 }

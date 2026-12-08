@@ -1,11 +1,10 @@
-import { Logger } from '../../../common/logger.js';
 import { streamer } from '../../stream.js';
 import type { AuthData } from '../../utils/types.js';
 import { TPSocket } from "./adapter.js";
 
 export class KotakHSISocket extends TPSocket {
     constructor() {
-        super('HSICLIENT', 'kotak');
+        super('HSICLIENT', 'KOTAK');
     }
 
     async onAuthData(authData: AuthData) {
@@ -13,7 +12,7 @@ export class KotakHSISocket extends TPSocket {
             this.authData = authData;
             await this.connect(`wss://${authData!.baseUrl!.substring(8)}/realtime`);
         }
-        Logger.log(`status: [${this.provider}-${this.isConnected}]`);
+        this.log(`status: [${this.provider}-${this.isConnected}]`);
         return this.isConnected;
     }
 
@@ -26,26 +25,26 @@ export class KotakHSISocket extends TPSocket {
 
     onError(error: any) {
         streamer.broadcast('hb', { order_socket: this.ws?.readyState });
-        this.emit('error', this.name, JSON.stringify({ error: error, code: 401 }));
+        this.eventer.emit('error', this.name, JSON.stringify({ error: error, code: 401 }));
     }
 
     onClose(event: any) {
         streamer.broadcast('hb', { order_socket: this.ws?.readyState });
-        this.emit('close', this.name, JSON.stringify({ error: event.reason, code: event.code }));
+        this.eventer.emit('close', this.name, JSON.stringify({ error: event.reason, code: event.code }));
     }
 
     authenticate() {
         const payload = `{type:cn,Authorization:${this.authData?.token},Sid:${this.authData?.sid},src:WEB}`;
         this.sendMessage(payload);
         streamer.broadcast('hb', { order_socket: this.ws?.readyState });
-        Logger.log('On open hsi ');
+        this.log('On open hsi ');
     }
 
     handleMessage(event: MessageEvent) {
         const data = event.data;
         const message = JSON.parse(data.toString());
         if (message.type !== 'cn')
-            this.emit(message.type, this.name, message.data);
+            this.eventer.emit(message.type, this.name, message.data);
         else if (message.msg === 'connected')
             this.startHeartbeat();
     }

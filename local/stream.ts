@@ -14,13 +14,15 @@ class StreamingService extends SystemService {
         this.usermap = new Map();
     }
 
-    async init() {
-        const es = ConfigService.getServiceByName('EVENTSERVICE') as EventService;
-        es.addListener('ordersim', (order: any) => {
-            this.send('order', order);
-        });
-        this.initialized = true;
-        return { status: 'initialized' };
+    async init(): Promise<boolean> {
+        if (!this.initialized) {
+            const es = ConfigService.getServiceByName('EVENTSERVICE') as EventService;
+            es.addListener('ordersim', (order: any) => {
+                this.send('order', order);
+            });
+            this.initialized = true;
+        }
+        return this.initialized;
     }
 
     emitOrders(order: any): void {

@@ -1,4 +1,3 @@
-import { Logger } from "../../../common/logger.js";
 import { TPSocket } from "./adapter.js";
 import type { AuthData, Quote } from "../../utils/types.js";
 import { NetworkProxy } from "../../utils/networkproxy.js";
@@ -6,7 +5,7 @@ import { ConfigService } from "../../service/config/configservice.mjs";
 
 export class ReplaySocket extends TPSocket {
     constructor() {
-        super('REPLAYSOCKET', 'tpapp');
+        super('REPLAYSOCKET', 'TPAPP');
     }
 
     async onAuthData(authData: AuthData) {
@@ -34,11 +33,11 @@ export class ReplaySocket extends TPSocket {
 
     }
 
-    onClose(event) {
-        Logger.log('close', JSON.stringify({ error: event.reason, code: event.code }));
+    onClose(event: any) {
+        this.log('close', JSON.stringify({ error: event.reason, code: event.code }));
     }
 
     handleMessage(q: Quote, appid: string): void {
-        this.emit('quote', q, appid);
+        this.eventer.emit('quote', q, appid);
     }
 }

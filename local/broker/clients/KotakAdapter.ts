@@ -1,13 +1,12 @@
 import type { AuthHeaders, AuthData, Endpoints } from "../../utils/types.js";
 import { TPAdapter } from './adapter.js';
-import { Logger } from '../../../common/logger.js';
 
 export class KotakAdapter extends TPAdapter {
 
     endpoints: Endpoints;
 
     constructor() {
-        super('KOTAKADAPTER', 'kotak');
+        super('KOTAKADAPTER', 'KOTAK');
         this.endpoints = {};
     }
 
@@ -17,7 +16,7 @@ export class KotakAdapter extends TPAdapter {
             this.cache_url();
             this.isConnected = true;
         }
-        Logger.log(`status: [${this.provider}-${this.isConnected}]`);
+        this.log(`status: [${this.provider}-${this.isConnected}]`);
         return this.isConnected;
     }
 
@@ -50,7 +49,7 @@ export class KotakAdapter extends TPAdapter {
                     'Auth': this.authData!.token
                 } as AuthHeaders;
             else
-                Logger.log('Nosid found for endpoint ' + endpt);
+                this.log('No ' + this.provider + ' Sid found for endpoint ' + endpt);
         }
     }
 

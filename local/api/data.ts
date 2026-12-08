@@ -1,6 +1,7 @@
 import { Generic } from "../../common/generic.js";
 import { ConfigService } from "../service/config/configservice.mjs";
 import { Configurations } from "../service/config/configurations.js";
+import type { Profile } from "../utils/types.js";
 
 export class DataApi extends Generic {
 
@@ -13,9 +14,9 @@ export class DataApi extends Generic {
         return config.getExpiries(options?.stockCode, options?.type);
     }
 
-    async getHistory(symbol: string, startTime: number, endTime: number) {
-        const kotakLiveView = ConfigService.getServiceByName('KOTAKLIVEVIEW') as any;
-        return kotakLiveView.history(symbol, new Date(startTime).toISOString().split('T')[0], new Date(endTime).toISOString().split('T')[0]);
+    getHistory(symbol: string, startTime: number, endTime: number) {
+        const klv = ConfigService.getServiceByName('KOTAKLIVEVIEW') as any;
+        return klv.history(symbol, new Date(startTime).toISOString().split('T')[0], new Date(endTime).toISOString().split('T')[0]);
     }
 
     async getScrips(filters: any) {
@@ -34,15 +35,35 @@ export class UserDataApi extends Generic {
         super('USERDATAAPI');
     }
 
-    subscribe(profile: any, symbols: string[]) {
-        const provider = ConfigService.getActiveServiceByMode('view', profile.mode);
-
-        provider.subscribe(profile.appid, symbols, 'subs');
+    subscribe(profile: Profile, symbols: string[]) {
+        const viewprovider = ConfigService.getActiveServiceByMode('view', profile.mode);
+        viewprovider.subsAction(symbols, 'subs');
     }
 
-    unsubscribe(profile: any, symbols: string[]) {
-        const provider = ConfigService.getActiveServiceByMode('view', profile.mode);
-
-        provider.subscribe(profile.appid, symbols, 'unsub');
+    unsubscribe(profile: Profile, symbols: string[]) {
+        const viewprovider = ConfigService.getActiveServiceByMode('view', profile.mode);
+        viewprovider.subsAction(symbols, 'unsub');
     }
 }
+
+/*
+    async getHistoryTest(request: any) {
+        const klv = ConfigService.getServiceByName('KOTAKLIVEVIEW') as any;
+
+        const responses = await Promise.all(
+            request.symbols.map(async (symbol, i) => {
+                const start = Date.now();
+                const res = await klv.history(symbol, new Date(request.startTime).toISOString().split('T')[0], new Date(request.endTime).toISOString().split('T')[0]);
+                const body = await res.text();
+                console.log(`Call ${i + 1}:`, {
+                    status: res.status,
+                    timeMs: Date.now() - start,
+                    headers: Object.fromEntries(res.headers.entries()),
+                    bodyPreview: body.slice(0, 100)
+                });
+                return body;
+            })
+        );
+    }
+
+    */

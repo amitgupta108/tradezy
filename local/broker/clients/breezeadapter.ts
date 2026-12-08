@@ -1,4 +1,3 @@
-import { Logger } from "../../../common/logger.js";
 import { BreezeConnect } from 'breezeconnect';
 import { TPAdapter } from './adapter.js';
 import type { AuthData, Quote } from '../../utils/types.js';
@@ -8,7 +7,7 @@ export class BreezeAdapter extends TPAdapter {
     breeze: BreezeConnect;
 
     constructor() {
-        super('BREEZEADAPTER', 'icici');
+        super('BREEZEADAPTER', 'ICICI');
         this.breeze = new BreezeConnect({ "appKey": process.env.breeze_appKey });
     }
 
@@ -17,7 +16,7 @@ export class BreezeAdapter extends TPAdapter {
             this.authData = authData;
             await this.connect();
 
-            Logger.log(`status: [${this.provider}-${this.isConnected}]`);
+            this.log(`status: [${this.provider}-${this.isConnected}]`);
         }
         return this.isConnected;
     }
@@ -31,12 +30,12 @@ export class BreezeAdapter extends TPAdapter {
             .then((resp: any) => {
                 this.isConnected = true;
                 this.isConnecting = false;
-                Logger.log('breeze session started ');
+                this.log('breeze session started ');
 
                 //this.breeze.wsConnect();
                 this.breeze.onTicks = this.handleTicks.bind(this);
             }).catch((error: any) => {
-                Logger.error('breeze connection error ' + error);
+                this.error('breeze connection error ' + error);
             });
     }
 
@@ -49,7 +48,7 @@ export class BreezeAdapter extends TPAdapter {
         return this.breeze.getHistoricalDatav2(request);
     }
 
-    subscribe(symbols: string[], action: string) {
+    subscribe(symbols: string[], action: string, ...args: string[]) {
         for (const s of symbols) {
             if (action === 'subs')
                 this.breeze.subscribeFeeds([this.getRequest(s)]);
@@ -60,13 +59,13 @@ export class BreezeAdapter extends TPAdapter {
 
     handleTicks(q: any) {
         if (q?.stock_code?.includes('VIX'))
-            this.emit('vix', q);
+            this.eventer.emit('vix', q);
         else
-            this.emit('live-quote', q);
+            this.eventer.emit('live-quote', q);
     }
 
     emitQuote(appid: string, q: Quote) {
-        this.emit('quote', appid, q);
+        this.eventer.emit('quote', appid, q);
     }
 
     private getRequest(symbol: string, type = 'history') {
@@ -76,8 +75,8 @@ export class BreezeAdapter extends TPAdapter {
             exchangeCode: scrip.exchange === 'nse_cm' ? 'NSE' : scrip.exchange === 'nse_fo' ? 'NFO' : 'MCX',
             stockCode: scrip.stockCode === 'CRUDEOIL' ? scrip.stockCode.slice(0, 5) : symbol === 'VIX' ? 'INDVIX' : scrip.stockCode,
             strikePrice: scrip.strike,
-            right: scrip.key === 'OPT' && scrip.call ? 'Call' : 'Put',
-            productType: scrip.key === 'OPT' ? 'options' : 'futures',
+            right: scrip.type === 'OPT' && scrip.call ? 'Call' : 'Put',
+            productType: scrip.type === 'OPT' ? 'options' : 'futures',
             expiryDate: this.formatExpiry(scrip.expiry!, type)
         }
     }

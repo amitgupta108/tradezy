@@ -12,7 +12,7 @@ export const {
     EXCHANGES,
     STRIKE_SIZE,
     LOTSIZE,
-    filePaths,
+    kotakscrips,
     filters,
     tp_filters
 } = scrips_config;
@@ -37,10 +37,10 @@ export const toScrip = (symbol: string): Scrip => {
 
     s.stockCode = idx === -1 ? symbol : symbol.slice(0, idx);
     s.exchange = ['NIFTY', 'INDVIX'].includes(symbol) ? 'nse_cm' : EXCHANGES[s.stockCode].toLowerCase();
-    s.key = symbol.endsWith('FUT') ? 'FUT' : symbol.endsWith('PE') || symbol.endsWith('CE') ? 'OPT' : 'IDX';
+    s.type = symbol.endsWith('FUT') ? 'FUT' : symbol.endsWith('PE') || symbol.endsWith('CE') ? 'OPT' : 'IDX';
     if (idx !== -1) {
         s.expiry = symbol.slice(idx, idx + 7);
-        if (s.key === 'OPT') {
+        if (s.type === 'OPT') {
             s.strike = symbol.slice(idx + 7, -2);
             s.call = symbol.slice(-2) === 'CE';
         }

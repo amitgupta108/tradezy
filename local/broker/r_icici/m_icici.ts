@@ -3,6 +3,8 @@ import { BreezeAdapter } from '../clients/breezeadapter.js';
 import { toScrip } from '../../utils/constants.js';
 
 export class ICICIMarketData extends BrokerMarketDataImpl {
+    private adapter?: BreezeAdapter;
+
     constructor(name: string) {
         super(name);
     }
@@ -15,14 +17,14 @@ export class ICICIMarketData extends BrokerMarketDataImpl {
         return true;
     }
 
-    subscribe(appid: string, symbols: string[], action: string, ...args: any[]): void {
+    subscribe(appid: string, symbols: string[], action: string, ...args: string[]): void {
         this.subscriptions.addRequests(appid, symbols);
         this.adapter?.subscribe(symbols, action, ...args);
     }
 
-    subscribeIndices(appid: string, symbol: string) {
+    subscribeIndices(appid: string, symbol: string, ...args: string[]) {
         this.subscriptions.addRequests(appid, [symbol, 'VIX']);
-        this.adapter?.subscribe([symbol, 'VIX'], 'subs');
+        this.adapter?.subscribe([symbol, 'VIX'], 'subs', ...args);
     }
 
     standardize(q: any) {

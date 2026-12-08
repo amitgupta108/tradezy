@@ -1,4 +1,3 @@
-import { Logger } from "../../../common/logger.js";
 import { BrokerImpl } from "./m_broker_interface.js";
 import { streamer } from "../../stream.js";
 import type { Order, ExOrder } from "../../utils/types.js";
@@ -28,7 +27,7 @@ export abstract class BrokerTradeServiceImpl extends BrokerImpl {
 
     notifyOrder(order: any): void {
         if (['open', 'complete', 'rejected', 'cancelled'].includes(order.ordSt)) {
-            Logger.log('order notifcation ' + order?.ordSt + ' ' + order?.nOrdNo);
+            this.log('order notifcation ' + order?.ordSt + ' ' + order?.nOrdNo);
 
             let local = this.orders.get(order.nOrdNo);
             if (local !== undefined)

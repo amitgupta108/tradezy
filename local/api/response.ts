@@ -1,6 +1,7 @@
 import { ConfigService } from "../service/config/configservice.mjs";
 import { InfraService } from "../../common/service.js";
-import { UserService, type mode, type providerkey } from "../service/auth/usergroup.js";
+import { UserService, type ProviderKey } from "../service/auth/usergroup.js";
+import type { Profile } from "../utils/types.js";
 
 export class ResponseManager extends InfraService {
     usermanager?: UserService
@@ -10,13 +11,14 @@ export class ResponseManager extends InfraService {
     }
 
     async init(): Promise<any> {
-        this.usermanager = ConfigService.getServiceByName('USERGROUPS')
+        this.usermanager = ConfigService.getServiceByName('USERSERVICE') as UserService;
+        return true;
     }
 
-    groupEmit(providerkey: providerkey, msg: any): void {
-        const sockets = this.usermanager?.getGroupForProvider(providerkey) as any[];
-        for (const socket of sockets) {
-            socket.emit(msg.type, msg)
+    groupEmit(providerkey: ProviderKey, msg: any): void {
+        const profiles = this.usermanager?.getGroupForProvider(providerkey) as Profile[];
+        for (const profile of profiles) {
+            profile.socket.emit(msg.type, msg)
         }
     }
 

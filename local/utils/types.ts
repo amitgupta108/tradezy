@@ -1,8 +1,9 @@
 import { STOCKCODES } from "./constants.js";
+import type { mode } from "../service/auth/usergroup.js";
 
 export interface Profile {
-    appid?: string;
-    mode: string;
+    appid: string;
+    mode: mode;
     socket?: any;
 }
 
@@ -46,18 +47,29 @@ export type TExpiriesSet = {
 
 export interface Quote {
     symbol: string;
+    type: scriptype;
     ltp: number;
     ltt: number;
+    bid?: any;
+    ask?: any;
 }
 
+export type scriptype = 'FUT' | 'OPT' | 'IDX' | 'EQ';
+export type provider = 'KOTAK' | 'ICICI' | 'TPAPP';
+export type exchange = 'nse_cm' | 'nse_fo' | 'mcx_fo';
+
 export interface Scrip {
+    token?: string;
     symbol: string;
-    exchange: string;
+    exchange: exchange;
     stockCode: string;
+    underlying?: string;
+    tradingSymbol?: string;
     expiry?: string;
     strike?: string;
-    call: boolean;
-    key?: 'OPT' | 'FUT' | 'IDX' | 'EQ';
+    call?: boolean;
+    type?: scriptype;
+    provider?: provider
 }
 
 export type TScripSet = {

@@ -1,6 +1,6 @@
-import { Logger } from "./logger.js";
+import { Generic } from "./generic.js";
 
-export class Launcher {
+export class Launcher extends Generic {
     static apps: Array<any> = [];
     static counter = 0;
 
@@ -40,10 +40,10 @@ export class Launcher {
     }
 
     static async shutdown(signal: string) {
-        Logger.log("Shutdown request for ");
+        Launcher.log("Shutdown request for ");
 
         setTimeout(() => {
-            console.error("Forced shutdown due to timeout.");
+            Launcher.error("Forced shutdown due to timeout.");
             process.exit(1);
         }, 5000);
 
@@ -52,9 +52,9 @@ export class Launcher {
                 await app.tearDown();
             }
         } catch (exception) {
-            console.error('Failed to tear down app ' + exception);
+            Launcher.error('Failed to tear down app ' + exception);
         }
-        console.log("All Socket.IO connections cleared and HTTP server closed.");
+        Launcher.log("All Socket.IO connections cleared and HTTP server closed.");
         process.exit(0);
     }
 }

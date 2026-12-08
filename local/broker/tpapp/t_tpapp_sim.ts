@@ -1,31 +1,34 @@
 import { ConfigService } from '../../service/config/configservice.mjs';
 import type { Order, ExOrder } from '../../utils/types.js';
 import { BrokerTradeServiceImpl } from '../common/t_broker_interface.js';
+import { OrderEngine } from '../../service/simulation/trade/orderengine.js';
 
 export class TPTradeSimulator extends BrokerTradeServiceImpl {
 
+    adapter?: OrderEngine;
     constructor(name: string) {
         super(name);
         this.counter = 50000;
     }
 
-    async init(): Promise<any> {
+    async init(): Promise<boolean> {
         if (!this.initialized) {
-            this.adapter = ConfigService.getServiceByName('ORDERENGINE');
+            this.adapter = ConfigService.getServiceByName('ORDERENGINE') as OrderEngine;
             this.es.addListener('ordersim', (order: Order) => {
                 this.notifyOrder(order);
             });
 
             this.initialized = true;
-            return { status: 'success' }
+            return this.initialized;
         }
+        return this.initialized;
     }
 
-    placeOrder(order: Order, isModify: boolean = false) {
-        return this.adapter.sendOrder(this.name, order);
+    async placeOrder(order: Order, isModify: boolean = false): Promise<any> {
+        return this.adapter!.placeOrder(order);
     }
 
-    cancelOrder(appid: string, order: Order): Order | undefined {
+    async cancelOrder(appid: string, order: Order): Promise<any> {
         const found = this.orders.get(order.orderid!);
         if (found !== undefined && found.state === 'OPENED') {
             found.state = 'CANCELLED';

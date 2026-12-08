@@ -6,10 +6,9 @@ import { STOCKCODES, FUT_EXPIRIES, toScrip } from '../../utils/constants.js';
 import type { Scrip } from '../../utils/types.js';
 import type { EventService } from '../../service/system/eventservice.js';
 import type { SubsItem } from '../../service/subscription/subscription.js';
-import type { providerkey } from '../../service/auth/usergroup.js';
+import type { ProviderKey } from '../../service/auth/usergroup.js';
 
 export abstract class BrokerImpl extends BrokerService {
-    adapter?: any;
     symbol_cache: Map<string, any> = new Map();
     es: EventService;
 
@@ -29,7 +28,7 @@ export abstract class BrokerImpl extends BrokerService {
 }
 
 export abstract class BrokerMarketDataImpl extends BrokerImpl {
-    view_mode?: providerkey;
+    view_mode?: ProviderKey;
     simpricefeed?: boolean = false;
     subscriptions: Subscriptions;
     subscribers: Map<string, Set<string>> = new Map();

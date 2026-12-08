@@ -6,6 +6,7 @@ import { apiserver } from "../local/apiserver.mjs";
 import { ConfigService } from "../local/service/config/configservice.mjs";
 import { streamer } from "../local/stream.js";
 import { DataApi, UserDataApi } from "../local/api/data.js";
+import type { Profile } from '../local/utils/types.js';
 
 export class WebApp extends App {
     server?: SocketIO;
@@ -32,16 +33,30 @@ export class WebApp extends App {
             this.connect(s);
         });
         this.server.webServer?.setHandler(this.apiHandler);
-        this.dataApi = new DataApi();
-        this.userdataApi = new UserDataApi();
-        streamer.init();
 
-        await this.startServices();
+        await this.start();
     }
 
-    async startServices() {
-        const responses = await ConfigService.initializeAll();
-        return responses;
+    async start() {
+        const statuses = await ConfigService.initializeAll();
+        if (statuses.includes(false)) {
+            this.error('Failed to initialize one or more services');
+            return;
+        }
+
+        streamer.init();
+        this.dataApi = new DataApi();
+        this.userdataApi = new UserDataApi();
+
+        const config = this.getConfig();
+        this.log(`Initialization complete. Run configuration: ${JSON.stringify(config)}`);
+
+        if (config.autorun) {
+            setTimeout(() => {
+                const s = ConfigService.getServiceByName(config.provider);
+                s.start(config.stockcodes);
+            }, config.delay * 1000);
+        }
     }
 
     connect(s: Socket) {
@@ -49,7 +64,7 @@ export class WebApp extends App {
         const mode = s.handshake.auth.mode;
 
         const as = ConfigService.getServiceByName('AUTHSERVICE');
-        const profile = as.validate(appid, mode)
+        const profile = as.validate(appid, mode) as Profile
         if (!profile) {
             this.error(`app ${appid} not authenticated for mode ${mode}`);
             s.disconnect();
@@ -67,8 +82,9 @@ export class WebApp extends App {
         });
     }
 
-    registerFeatureHandlers(profile: any) {
-        const featuremodes = ConfigService.getServiceByName('USERGROUPS').add(profile);
+    registerFeatureHandlers(profile: Profile) {
+        const usergroups = ConfigService.getServiceByName('USERSERVICE');
+        const featuremodes = Object.keys(usergroups.add(profile));
 
         for (const feature of featuremodes) {
             if (feature === 'view')
@@ -76,14 +92,14 @@ export class WebApp extends App {
         }
     }
 
-    registerViewHandlers(profile: any) {
-        const s = profile.socket;
+    registerViewHandlers(profile: Profile) {
+        const s = profile.socket!;
 
-        s.on('subscribe', (symbols: string[]) => {
+        s.on('subscribev2', (symbols: string[]) => {
             this.userdataApi!.subscribe(profile, symbols);
         });
 
-        s.on('unsubscribe', (symbols: string[]) => {
+        s.on('unsubscribev2', (symbols: string[]) => {
             this.userdataApi!.unsubscribe(profile, symbols);
         });
     }
@@ -125,12 +141,15 @@ export class WebApp extends App {
             this.send(s, 'expiries', await this.dataApi!.getExpiries({ stockCode: stockCode }));
         });
 
-        s.on('historyv2', this.catchAsync('historyv2', async (request) => {
+        s.on('historyv2', async (request) => {
             for (const symbol of request.symbols) {
-                const qA = await this.dataApi!.getHistory(symbol, request!.startTime, request!.endTime);
-                this.send(s, 'historyv2', { symbol: symbol, qA: qA });
+                const resp = await this.dataApi!.getHistory(symbol, request!.startTime, request!.endTime);
+                if (resp.ok)
+                    this.send(s, 'historyv2', { symbol: symbol, qA: (await resp.json()).data?.candles || [] });
+                else
+                    this.log(`historyv2 failed ${symbol} ${resp.status} ${resp.statusText}`);
             }
-        }));
+        });
     }
 
     private registerAuthorizer(s: Socket, mode: string) {

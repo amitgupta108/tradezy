@@ -18,7 +18,10 @@ const active = {
     serverapp: process.env.SERVERAPP === 'Y',
     subprocess: process.env.SUBPROCESSES === 'Y'
 };
-
-Launcher.launch(active)
-    .then((count: number) => Logger.log('applications launched successfully ' + count))
-    .catch(err => Logger.error('Failed to launch apps ' + err));
+try {
+    Launcher.launch(active)
+        .then((count: number) => Logger.log('applications launched successfully ' + count))
+        .catch((err: any) => Logger.error('Failed to launch apps ' + err));
+} catch (e: any) {
+    Logger.error("Uncaught Exception " + e.stack);
+}

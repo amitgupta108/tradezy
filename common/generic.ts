@@ -9,6 +9,14 @@ export abstract class Generic {
         this.logEnabled = true;
     }
 
+    static log(...args: any[]) {
+        Logger.log(`[${this.name}]`, ...args);
+    }
+
+    static error(...args: any[]) {
+        Logger.error(`[${this.name}]`, ...args);
+    }
+
     log(...args: any[]) {
         if (this.logEnabled) {
             Logger.log(`[${this.name}]`, ...args);

@@ -116,8 +116,8 @@ export class PacketParser {
 
         return {
             type: 'IDX',
-            token: name,
-            name: String(token),
+            token: String(token),
+            name: name,
             ltp: value / divider,
             //open: open / divider,
             //high: high / divider,
@@ -130,35 +130,6 @@ export class PacketParser {
             ltt: lastTradeTime,
             //precision,
             //multiplier: multiplier / divider
-        };
-    }
-
-    static decodeMarketStatus(packet: Buffer, exchangeId: number) {
-        const statusCode = packet.readUInt16LE(HEADER_SIZE);
-        return {
-            type: 'market_status',
-            exchange: EXCHANGE_SEGMENTS[exchangeId],
-            status_code: statusCode,
-            status: MARKET_STATUS_TEXT[statusCode] ?? (text(packet, HEADER_SIZE + 2, 5) || `Unknown status_code ${statusCode}`)
-        };
-    }
-
-    static decodeCasChange(packet: Buffer, exchangeId: number, divider: number = DEFAULT_DIVIDER) {
-        const token = packet.readUInt32LE(HEADER_SIZE);
-        const refPrice = packet.readUInt32LE(HEADER_SIZE + 4);
-        const imbalance = int64(packet, HEADER_SIZE + 8);
-        const imbalanceAtMarket = int64(packet, HEADER_SIZE + 16);
-
-        if (refPrice === 0 && imbalance === 0 && imbalanceAtMarket === 0)
-            return undefined;
-
-        return {
-            type: 'cas_change',
-            exchange: EXCHANGE_SEGMENTS[exchangeId],
-            token: String(token),
-            ref_price: refPrice / divider,
-            imbalance_qty: imbalance,
-            imbalance_qty_at_market: imbalanceAtMarket
         };
     }
 
@@ -299,8 +270,37 @@ export class PacketParser {
             //precision, 
             //multiplier, 
             //auction: auctionFlag > 0, 
-            buy,
-            sell
+            bid: buy,
+            ask: sell
+        };
+    }
+
+    static decodeMarketStatus(packet: Buffer, exchangeId: number) {
+        const statusCode = packet.readUInt16LE(HEADER_SIZE);
+        return {
+            type: 'market_status',
+            exchange: EXCHANGE_SEGMENTS[exchangeId],
+            status_code: statusCode,
+            status: MARKET_STATUS_TEXT[statusCode] ?? (text(packet, HEADER_SIZE + 2, 5) || `Unknown status_code ${statusCode}`)
+        };
+    }
+
+    static decodeCasChange(packet: Buffer, exchangeId: number, divider: number = DEFAULT_DIVIDER) {
+        const token = packet.readUInt32LE(HEADER_SIZE);
+        const refPrice = packet.readUInt32LE(HEADER_SIZE + 4);
+        const imbalance = int64(packet, HEADER_SIZE + 8);
+        const imbalanceAtMarket = int64(packet, HEADER_SIZE + 16);
+
+        if (refPrice === 0 && imbalance === 0 && imbalanceAtMarket === 0)
+            return undefined;
+
+        return {
+            type: 'cas_change',
+            exchange: EXCHANGE_SEGMENTS[exchangeId],
+            token: String(token),
+            ref_price: refPrice / divider,
+            imbalance_qty: imbalance,
+            imbalance_qty_at_market: imbalanceAtMarket
         };
     }
 }

@@ -1,16 +1,17 @@
 import { SystemService } from "../../../common/service.js";
 import { providers, modes } from '../../utils/constants.js';
+import type { Profile } from "../../utils/types.js";
 
 export type feature = 'view' | 'trade' | 'admin';
 export type Providers = typeof providers;
-export type providerkey = { [F in feature]: keyof Providers[F] }[feature];
-export type Modes = typeof modes;
-export type mode = keyof Modes;
-export type FeatureModes = { [K in feature]: providerkey | providerkey[] }
+export type ProviderKey = { [F in feature]: keyof Providers[F] }[feature];
+export type modes = typeof modes;
+export type mode = keyof modes;
+export type featureModes = { [K in feature]: ProviderKey | ProviderKey[] }
 
 export class UserService extends SystemService {
 
-    groups = new Map<providerkey, any[]>();
+    groups = new Map<ProviderKey, Profile[]>();
     providers: Providers;
 
     constructor(name: string) {
@@ -22,30 +23,30 @@ export class UserService extends SystemService {
         for (const [feat, providerlist] of Object.entries(this.providers)) {
             if (feat === 'admin') continue;
             for (const [key] of Object.entries(providerlist)) {
-                this.groups.set(key as providerkey, []);
+                this.groups.set(key as ProviderKey, []);
             }
         }
         return true;
     }
 
-    add(profile: any): FeatureModes {
-        const providerkey = this.getFeatureProvider(profile.mode, 'view' as feature) as providerkey;
+    add(profile: Profile): featureModes {
+        const providerkey = this.getFeatureProvider(profile.mode, 'view' as feature) as ProviderKey;
         this.groups.get(providerkey)?.push(profile);
 
-        return modes[profile.mode] as FeatureModes;
+        return modes[profile.mode] as featureModes;
     }
 
-    remove(profile: any) {
-        const providerkey = this.getFeatureProvider(profile.mode, 'view' as feature) as providerkey;
+    remove(profile: Profile) {
+        const providerkey = this.getFeatureProvider(profile.mode, 'view' as feature) as ProviderKey;
         const profiles = this.groups.get(providerkey);
-        profiles?.splice(profiles.findIndex((p: any) => p.appid === profile.appid), 1);
+        profiles?.splice(profiles.findIndex((p: Profile) => p.appid === profile.appid), 1);
     }
 
-    getFeatureProvider(mode: mode, feature: feature): providerkey | undefined {
-        return modes[mode][feature] as providerkey;
+    getFeatureProvider(mode: mode, feature: feature): ProviderKey | undefined {
+        return modes[mode][feature] as ProviderKey;
     }
 
-    getGroupForProvider(providerkey: providerkey): string[] {
+    getGroupForProvider(providerkey: ProviderKey): Profile[] {
         return this.groups.get(providerkey) || [];
     }
 

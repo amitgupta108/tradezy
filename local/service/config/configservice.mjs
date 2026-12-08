@@ -9,48 +9,49 @@ export class ConfigService extends ConfigParent {
     static providers = providers;
 
     constructor() {
-        super(ConfigService.className);
+        super('CONFIGSERVICE');
     }
 
     static async initializeAll() {
-
-        const list = Array.from(Object.entries(this.services)).filter(([k, v]) => {
-            return v.init === 'Y';
-        });
-
-        for (const [k, v] of list) {
-            const module = await import(v.filepath);
-            this.services[k].ref = new module[v.classdef](k);
+        const services = Object.entries(ConfigService.services);
+        const active = [];
+        for (const [k, v] of services) {
+            if (v.init === 'Y') {
+                const module = await import(v.filepath);
+                ConfigService.services[k].ref = new module[v.classdef](k);
+                active.push(k);
+            }
         }
-
-        return list.map(async ([k, v]) => {
-            return await this.doInit(this.services[k].ref);
-        });
+        return await this.doInit(active);
     }
 
-    static async doInit(service) {
+    static async doInit(list) {
         try {
-            var p = await service.init();
-
-            if (p !== undefined) {
-                if (p instanceof Promise)
-                    p.then((response) => this.log('init message ' + service.name + ' ' + response?.status))
-                        .catch((error) => this.error('init async error ' + service.name + ' ' + error?.reason));
-                else
-                    this.log(service.name + ' ' + p?.status);
-            }
+            const statuses = await Promise.all(list.map((name) => {
+                const service = ConfigService.services[name].ref;
+                return service.init()
+                    .then((response) => {
+                        ConfigService.log('init message ' + name + ' ' + response?.status);
+                        return true;
+                    })
+                    .catch((error) => {
+                        ConfigService.error('init async error ' + name + ' ' + error.message);
+                        return false;
+                    });
+            }));
+            return statuses;
         } catch (exception) {
-            this.error('init sync error ' + service.name + ' ' + exception);
+            ConfigService.error('init sync error ' + exception.message);
         }
-        return p;
+        return;
     }
 
     static getServiceByName(name) {
-        return this.services[name]?.ref;
+        return ConfigService.services[name]?.ref;
     }
 
     static getKeyByFeature(name, feature) {
-        const entry = Object.entries(this.providers[feature]).find(([k, v]) => {
+        const entry = Object.entries(ConfigService.providers[feature]).find(([k, v]) => {
             return v === name;
         });
 
@@ -59,46 +60,46 @@ export class ConfigService extends ConfigParent {
     }
 
     static getActiveServiceByMode(feature, mode) {
-        const v = this.modes[mode];
+        const v = ConfigService.modes[mode];
         const provider_key = v[feature];
-        const provider_name = this.providers[feature][provider_key];
-        if (this.services[provider_name]?.init === 'Y')
-            return this.services[provider_name].ref;
+        const provider_name = ConfigService.providers[feature][provider_key];
+        if (ConfigService.services[provider_name]?.init === 'Y')
+            return ConfigService.services[provider_name].ref;
     }
 
     static getAdminService(mode, feature) {
-        const v = this.modes[mode];
+        const v = ConfigService.modes[mode];
         const provider_keys = v['admin'];
-        const provider_name = this.providers['admin'][feature];
-        if (this.services[provider_name]?.init === 'Y' && provider_keys.includes(feature))
-            return this.services[provider_name].ref;
+        const provider_name = ConfigService.providers['admin'][feature];
+        if (ConfigService.services[provider_name]?.init === 'Y' && provider_keys.includes(feature))
+            return ConfigService.services[provider_name].ref;
     }
 
     static getProfile(mode) {
-        return this.modes[mode];
+        return ConfigService.modes[mode];
     }
 
     static getFeatureMode(mode, feature) {
-        return this.modes[mode][feature];
+        return ConfigService.modes[mode][feature];
     }
 
     static getPartnerFeatureServices(servicename, feature, partnerfeature) {
-        const providerkey = this.getKeyByFeature(servicename, feature);
+        const providerkey = ConfigService.getKeyByFeature(servicename, feature);
 
-        return Object.entries(this.modes).map(([k, v]) => {
+        return Object.entries(ConfigService.modes).map(([k, v]) => {
             if (v[feature] === providerkey)
                 return v[partnerfeature];
         }).filter(x => x !== undefined)
             .map(p => {
-                const service_name = this.providers[partnerfeature][p];
-                return [p, this.getServiceByName(service_name)];
+                const service_name = ConfigService.providers[partnerfeature][p];
+                return [p, ConfigService.getServiceByName(service_name)];
             });
     }
 
     static getModesForService(name, feature) {
-        const providerkey = this.getKeyByFeature(name, feature);
+        const providerkey = ConfigService.getKeyByFeature(name, feature);
         const partner_keys = [];
-        const fModes = Object.entries(this.modes).filter(([k, v]) => {
+        const fModes = Object.entries(ConfigService.modes).filter(([k, v]) => {
             if (v[feature] === providerkey) {
                 partner_keys.push(k);
                 return true;
@@ -110,7 +111,7 @@ export class ConfigService extends ConfigParent {
     }
 
     static getParentModes(feature, feature_modes) {
-        return Object.entries(this.modes).flatMap(([k, v]) => {
+        return Object.entries(ConfigService.modes).flatMap(([k, v]) => {
 
             const match = Object.entries(v).filter(([f, service_key]) => {
                 return feature === f

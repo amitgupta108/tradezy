@@ -1,6 +1,6 @@
 
 import { BrokerService } from "../../../../common/service.js";
-import { KMDClient } from "../../../broker/clients/kmdadapter.js";
+import { KMDClient } from "../../../broker/clients/kmdsocket.js";
 import { ConfigService } from "../../config/configservice.mjs";
 import type { EventService } from "../../system/eventservice.js";
 import type { Order } from "../../../utils/types.js";
@@ -15,12 +15,16 @@ export class OrderEngine extends BrokerService {
         super(name)
     }
 
-    async init() {
-        this.es = ConfigService.getServiceByName('EVENTSERVICE');
-        this.adapter = await KMDClient.getInstance() as unknown as KMDClient;
-        this.adapter?.addListener('quote', (q: any) => {
-            this.onQuotes(q);
-        });
+    async init(): Promise<boolean> {
+        if (!this.initialized) {
+            this.es = ConfigService.getServiceByName('EVENTSERVICE');
+            this.adapter = await KMDClient.getInstance() as unknown as KMDClient;
+            this.adapter.addListener('quote', (q: any) => {
+                this.onQuotes(q);
+            });
+            this.initialized = true;
+        }
+        return this.initialized
     }
 
     placeOrder(order: Order) {

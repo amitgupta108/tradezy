@@ -1,12 +1,12 @@
-import { Logger } from "../../../common/logger.js";
-import { KotakAdapter } from "../clients/KotakAdapter.js";
+/*import { KotakAdapter } from "../clients/KotakAdapter.js";
 import { BrokerMarketDataImpl } from "../common/m_broker_interface.js";
 import { ConfigService } from '../../service/config/configservice.mjs'
 import { KMDClient } from "../clients/kmdadapter.js";
 import { ResponseManager } from '../../api/response.js';
+import { ScripStore } from "../../service/scripstore.js";
 
 export abstract class KotakData extends BrokerMarketDataImpl {
-    scripstore?: any;
+    scripstore?: ScripStore;
     datalink?: KotakAdapter;
     respmanager?: ResponseManager;
 
@@ -14,10 +14,15 @@ export abstract class KotakData extends BrokerMarketDataImpl {
         super(name);
     }
 
+    abstract adapter: KMDClient
     async addListeners(): Promise<any> {
-        this.respmanager = ConfigService.getServiceByName('RESPONSEMANAGER');
-        this.scripstore = ConfigService.getServiceByName('SCRIPSTORE');
-        this.adapter = KMDClient.getInstance();
+        this.respmanager = ConfigService.getServiceByName('RESPONSEMANAGER') as ResponseManager;
+        this.scripstore = ConfigService.getServiceByName('SCRIPSTORE') as ScripStore;
+
+        this.adapter.addListener('IDX', (q) => this.onIndexQ(q));
+        this.adapter.addListener('FUT', (q) => this.onFutQ(q));
+        this.adapter.addListener('OPT', (q) => this.onOptQ(q));
+
         this.datalink = await KotakAdapter.getInstance() as any as KotakAdapter;
         return true;
     }
@@ -26,34 +31,20 @@ export abstract class KotakData extends BrokerMarketDataImpl {
         this.adapter.addSubscription(list);
     }
 
-    async history(symbol: string, startDate: string, endDate: string): Promise<any> {
-        let neosymbol = '';
-        if (['NIFTY', 'VIX'].includes(symbol)) {
-            neosymbol = symbol === 'NIFTY' ? 'nse_cm|Nifty 50' : symbol === 'VIX' ? 'nse_cm|INDIA VIX' : '';
-        }
-        else {
-            const scrip = this.scripstore.findScripByRefKey(symbol);
-            neosymbol = scrip.exchangeSegment + '|' + scrip.token;
-        }
-        const request = { neosymbol: neosymbol, fromdate: startDate, todate: endDate, interval: '5min' };
-        if (neosymbol.startsWith('nse')) {
-            const response = await this.datalink!.get('history', request);
-            let qA = {} as any;
-            if (response.ok) {
-                qA = await response.json();
-                return qA.data;
-            }
-            else {
-                Logger.error('Error getting history for symbol: ' + symbol + ' ' + qA.fault?.message);
-            }
-        }
+    subsAction(appid: string, symbols: string[], action: string) {
+        this.adapter.subsAction(symbols, action)
     }
 
-    async quotes(symbols: string[]): Promise<number[] | undefined> {
+    history(symbol: string, startDate: string, endDate: string) {
+        const request = { neosymbol: this.getKotakSymbol(symbol), fromdate: startDate, todate: endDate, interval: '5min' };
+        return this.datalink!.get('history', request);
+    }
+
+    async getQuote(symbols: string[]): Promise<number[] | undefined> {
         let urlstring = '';
         for (const s of symbols) {
-            const scrip = this.scripstore.findScripByRefKey(s);
-            urlstring += scrip.exchangeSegment + '|' + scrip.token + '/';
+            const scrip = this.scripstore!.findScripByRefKey(s) as any;
+            urlstring += scrip!.exchangeSegment + '|' + scrip!.token + '/';
         }
         const response = await this.datalink!.get('quotes', undefined, urlstring + 'ltp');
         if (response.ok) {
@@ -65,4 +56,29 @@ export abstract class KotakData extends BrokerMarketDataImpl {
     onSnapshot(snapshot: any) {
         this.respmanager?.groupEmit(this.view_mode!, snapshot);
     }
-}
+
+    onIndexQ(q: any) {
+        this.respmanager?.groupEmit(this.view_mode!, q);
+    }
+
+    onFutQ(q: any) {
+        this.respmanager?.groupEmit(this.view_mode!, q);
+    }
+
+    onOptQ(q: any) {
+        this.respmanager?.groupEmit(this.view_mode!, q);
+
+    }
+
+    private getKotakSymbol(symbol: string): string {
+        const store = ConfigService.getServiceByName('SCRIPSTORE');
+
+        if (['NIFTY', 'VIX'].includes(symbol)) {
+            return symbol === 'NIFTY' ? 'nse_cm|Nifty 50' : symbol === 'VIX' ? 'nse_cm|INDIA VIX' : '';
+        }
+        else {
+            const scrip = store.findScripByRefKey(symbol);
+            return scrip.exchangeSegment + '|' + scrip.token;
+        }
+    }
+}*/
