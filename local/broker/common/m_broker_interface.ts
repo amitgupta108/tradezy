@@ -1,12 +1,12 @@
 import { streamer } from '../../stream.js';
 import { Subscriptions, SubsTemplate } from '../../service/subscription/subscription.js';
 import { BrokerService } from '../../../common/service.js';
-import { ConfigService } from '../../service/config/configservice.mjs';
+import { ConfigService } from '../../service/config/configservice.js';
 import { STOCKCODES, FUT_EXPIRIES, toScrip } from '../../utils/constants.js';
 import type { Scrip } from '../../utils/types.js';
 import type { EventService } from '../../service/system/eventservice.js';
 import type { SubsItem } from '../../service/subscription/subscription.js';
-import type { ProviderKey } from '../../service/auth/usergroup.js';
+import type { TProviderKey } from '../../utils/types.js';
 
 export abstract class BrokerImpl extends BrokerService {
     symbol_cache: Map<string, any> = new Map();
@@ -28,7 +28,7 @@ export abstract class BrokerImpl extends BrokerService {
 }
 
 export abstract class BrokerMarketDataImpl extends BrokerImpl {
-    view_mode?: ProviderKey;
+    view_mode?: TProviderKey;
     simpricefeed?: boolean = false;
     subscriptions: Subscriptions;
     subscribers: Map<string, Set<string>> = new Map();

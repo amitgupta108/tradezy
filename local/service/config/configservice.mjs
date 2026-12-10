@@ -1,3 +1,4 @@
+/*
 import { ConfigParent } from './configparent.js';
 import { tp_services, modes, providers } from '../../utils/constants.js';
 
@@ -121,4 +122,4 @@ export class ConfigService extends ConfigParent {
             return match.length > 0 ? [k] : [];
         });
     }
-}
+}*/

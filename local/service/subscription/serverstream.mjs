@@ -1,5 +1,5 @@
 import { InfraService } from "../system/service.js"
-import { ConfigService } from "../config/configservice.mjs"
+import { ConfigService } from "../config/configservice.js"
 
 export class ServerStreamManager extends InfraService {
     constructor(name) {

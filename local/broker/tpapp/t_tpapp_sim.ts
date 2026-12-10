@@ -1,4 +1,4 @@
-import { ConfigService } from '../../service/config/configservice.mjs';
+import { ConfigService } from '../../service/config/configservice.js';
 import type { Order, ExOrder } from '../../utils/types.js';
 import { BrokerTradeServiceImpl } from '../common/t_broker_interface.js';
 import { OrderEngine } from '../../service/simulation/trade/orderengine.js';

@@ -1,5 +1,5 @@
 import { UserService } from "../../../common/service.js";
-import { ConfigService } from "../config/configservice.mjs";
+import { ConfigService } from "../config/configservice.js";
 import { EventService } from "../system/eventservice.js";
 
 type MessageTypes = 'init' | 'connect' | 'disconnect' | 'addlistener' | 'removelistener';

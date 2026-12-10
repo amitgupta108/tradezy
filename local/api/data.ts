@@ -1,5 +1,5 @@
 import { Generic } from "../../common/generic.js";
-import { ConfigService } from "../service/config/configservice.mjs";
+import { ConfigService } from "../service/config/configservice.js";
 import { Configurations } from "../service/config/configurations.js";
 import type { Profile } from "../utils/types.js";
 

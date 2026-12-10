@@ -1,5 +1,5 @@
 import { SystemService } from '../common/service.js';
-import { ConfigService } from './service/config/configservice.mjs';
+import { ConfigService } from './service/config/configservice.js';
 import { EventService } from './service/system/eventservice.js';
 
 interface UserMapEntry {

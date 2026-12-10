@@ -1,4 +1,4 @@
-import { ConfigService } from "./configservice.mjs";
+import { ConfigService } from "./configservice.js";
 import type { IExpiries, TExpiriesSet } from '../../utils/types.js';
 import { EXCHANGES, STOCKCODES, FUT_EXPIRIES } from "../../utils/constants.js";
 import { KotakAdapter } from "../../broker/clients/kotakadapter.js";
@@ -79,28 +79,22 @@ export class Configurations extends UserService {
             return await this.loadExpiries(stockCode, type);
     }
 
-    getUnderlying(stockCode: string): string {
-        return stockCode === 'CRUDEOIL' ? stockCode + FUT_EXPIRIES[stockCode]['FIRST'] + 'FUT' : stockCode;
-    }
-
-    isMarketOpen(stockCode: string): { status: boolean, underlying: string } {
+    isMarketOpen(stockCode: string): boolean {
         const now = new Date();
         const day = now.getDay();
         const time = now.getHours() * 60 + now.getMinutes();
 
         const isHoliday = day === 0 || day === 6;
         const marketTimes = this.marketTimings[EXCHANGES[stockCode]];
-        const underlying = this.getUnderlying(stockCode);
 
         if (!isHoliday && marketTimes) {
             const [start, end] = marketTimes;
             const startTime = start[0] * 60 + start[1];
             const endTime = end[0] * 60 + end[1];
             const status = time >= startTime && time < endTime;
-
-            return { status: status, underlying: underlying };
+            return status;
         }
-        return { status: false, underlying: underlying };
+        return false;
     }
 
     async tearDown(): Promise<any> {

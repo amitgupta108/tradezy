@@ -1,9 +1,11 @@
 import scrips_config from '../../../data/scrips_config.json' with { type: 'json' };
 import services_config from '../../../data/services_config.json' with { type: 'json' };
-import apps_config from '../../../../secure/app_config.json' with { type: 'json' };
+import auth_config from '../../../../secure/auth_config.json' with { type: 'json' };
+
 import type { Scrip } from './types.js';
 
-export const STOCKCODES = ['NIFTY', 'CRUDEOIL'];
+export const STOCKCODES = ['NIFTY', 'CRUDEOIL'] as const;
+export const GATEWAYS = ['KOTAK', 'ICICI', 'TPTAPP'] as const;
 
 export const {
     OPT_EXPIRIES,
@@ -28,7 +30,7 @@ export const {
     modes,
     access,
     providers
-} = apps_config;
+} = auth_config;
 
 export const toScrip = (symbol: string): Scrip => {
     const s = { symbol: symbol } as Scrip;
@@ -47,3 +49,21 @@ export const toScrip = (symbol: string): Scrip => {
     }
     return s;
 }
+
+type TopLevelKeys = keyof typeof access;
+
+// 2. The union of all nested Value objects:
+// { id: number; scope: string }
+type NestedRoleObject = (typeof access)[TopLevelKeys];
+
+// 3. Keys of the nested objects: "id" | "scope"
+//type NestedKeys = keyof NestedRoleObject;
+
+// Helper to extract ALL keys across a union of different object shapes
+type KeysOfUnion<T> = T extends T ? keyof T : never;
+
+// Helper to extract ALL values across a union of different object shapes
+type ValuesOfUnion<T> = T extends T ? T[keyof T] : never;
+
+export type TRequestKey = KeysOfUnion<NestedRoleObject>;
+export type TRequestValues = ValuesOfUnion<NestedRoleObject>;

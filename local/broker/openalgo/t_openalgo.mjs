@@ -1,4 +1,4 @@
-import { ConfigService } from '../../service/config/configservice.mjs';
+import { ConfigService } from '../../service/config/configservice.js';
 import { BrokerTradeServiceImpl } from '../common/m_broker_interface.js';
 
 export class OpenAlgoTradeService extends BrokerTradeServiceImpl {

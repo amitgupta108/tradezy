@@ -1,24 +1,33 @@
-import { ConfigService } from './service/config/configservice.mjs';
+import { ConfigService } from './service/config/configservice.js';
 import { SystemService } from '../common/service.js';
 import { streamer } from './stream.js';
+import type { TMode } from './utils/types.js';
 
 class APIServer extends SystemService {
     constructor() {
         super('APISERVER');
     }
 
-    catchAsync(handler, eventName) {
-        return (...args) => {
+    async init() {
+        if (!this.initialized) {
+            this.initialized = true;
+        }
+
+        return this.initialized;
+    }
+
+    catchAsync(handler: Function, eventName: string) {
+        return (...args: any[]) => {
             const rv = handler(...args);
             if (rv instanceof Promise)
-                rv.then((response) => this.log(eventName + ' ' + (response?.status ?? response)))
-                    .catch((error) => this.error(eventName + ' ' + error));
+                rv.then((response: any) => this.log(eventName + ' ' + (response?.status ?? response)))
+                    .catch((error: any) => this.error(eventName + ' ' + error.stack));
             else
                 this.log(eventName + ' ' + rv);
         };
     };
 
-    registerDataRequests(s, appid, mode) {
+    registerDataRequests(s: any, appid: string, mode: TMode) {
         const util_service = ConfigService.getServiceByName('ICICIMARKETDATA');
         const market_service = ConfigService.getActiveServiceByMode('view', mode);
 
@@ -77,7 +86,7 @@ class APIServer extends SystemService {
     }
 
     registerTradeRequests(s, appid, mode) {
-        const trading_service = ConfigService.getActiveServiceByMode('trade', mode);
+        const trading_service = ConfigService.getActiveServiceByMode('trade', mode) as any;
 
         s.on('neworders', (orders) => {
             this.log('new orders received at apiserver');
@@ -106,21 +115,21 @@ class APIServer extends SystemService {
 
     registerAdminRequests(s, appid, mode) {
         s.on('scrips', (filters) => {
-            const scripstore = ConfigService.getAdminService(mode, 'SCRIP_STORE');
+            const scripstore = ConfigService.getAdminService('SCRIP_STORE');
             const scrips = scripstore.getScrips(filters);
             s.emit('scrips', scrips);
         });
 
-        s.on('authenticate', (authcode) => {
+        s.on('authenticate', this.catchAsync((authcode: string) => {
 
-            const provider = (authcode.length === 6 || authcode === 'tp-kotak-p') ? 'kotak' :
-                (authcode.length === 8 || authcode === 'tp-icici-p') ? 'icici' : null;
+            const provider = (authcode.length === 6 || authcode === 'tp-kotak-p') ? 'KOTAK' :
+                (authcode.length === 8 || authcode === 'tp-icici-p') ? 'ICICI' : null;
 
             if (provider) {
-                const service = ConfigService.getAdminService(mode, 'BROKER_AUTH');
+                const service = ConfigService.getAdminService('BROKER_AUTH');
                 return service.authenticate(provider, authcode);
             }
-        });
+        }, 'authenticate'));
 
         /*
         s.on('subscribe', (list, provider) => {

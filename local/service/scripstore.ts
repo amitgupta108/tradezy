@@ -5,7 +5,7 @@ import readline from 'node:readline';
 import csvParser from 'csv-parser';
 import { pipeline } from 'node:stream/promises';
 import { Readable } from 'node:stream';
-import { ConfigService } from './config/configservice.mjs';
+import { ConfigService } from './config/configservice.js';
 import { kotakscrips, filters, tp_filters, EXCHANGES, STOCKCODES } from '../utils/constants.js';
 import { BrokerService } from '../../common/service.js';
 import { WEB_DATA_PATH } from '../../common/path.js';
@@ -19,14 +19,13 @@ const FIELD_MAP = {
 	pSymbolName: 'underlying',
 	pTrdSymbol: 'tradingSymbol',
 	pScripRefKey: 'symbol',
-	pExpiryDate: 'expiry'
+	pExpiryDate: 'nExpiry'
 };
 
 const keys_kept = new Set(Object.keys(FIELD_MAP));
 const todayStr = new Date().toISOString().split('T')[0];
-const prefix = 'scrips_';
 const extension = '.ndjson';
-const cacheFilePath = path.join(WEB_DATA_PATH, `${prefix}${todayStr}${extension}`);
+const todaysFile = path.join(WEB_DATA_PATH, `scrips_${todayStr}${extension}`);
 
 const filterfn = (record: any, filters: { [key: string]: any[] }) => {
 	let included = true;
@@ -36,8 +35,8 @@ const filterfn = (record: any, filters: { [key: string]: any[] }) => {
 	}
 	return included;
 }
+/*
 const expiryMap: { [key: string]: string } = {}
-
 const formatExpiry = (exchange: string, time: string): string => {
 	//"Wed, 14 Jun 2017 07:00:00 GMT"
 	if (expiryMap[time])
@@ -46,7 +45,7 @@ const formatExpiry = (exchange: string, time: string): string => {
 	expiryMap[time] = date.slice(5, 7) + date.slice(8, 11).toUpperCase() + (exchange === 'nse_fo' ? Number(date.slice(14, 16)) + 10 : date.slice(14, 16));
 	return expiryMap[time];
 }
-
+*/
 export class ScripStore extends BrokerService {
 	isLoaded: boolean = false;
 	inMemoryStore: Map<string, Scrip> = new Map();
@@ -58,7 +57,7 @@ export class ScripStore extends BrokerService {
 		this.clearStaleCacheFiles();
 
 		if (!this.initialized) {
-			let p: Promise<string> = (process.env.PTFETCH_SCRIPS === 'Y') ? this.remoteLoad(tp_filters) : this.load(filters);
+			let p: Promise<string> = (process.env.PTFETCH_SCRIPS === 'Y') ? this.remoteLoad(tp_filters) : this.load(todaysFile, filters);
 
 			return p.then((response) => {
 				this.initialized = true;
@@ -86,39 +85,44 @@ export class ScripStore extends BrokerService {
 		});
 	}
 
-	private async load(filters: { [key: string]: any[] }, reload = false) {
+	private async load(file: string, filters: { [key: string]: any[] }): Promise<string> {
 		this.log('Checking for local file cache...');
-		if (fs.existsSync(cacheFilePath) || reload === true) {
-			const jsonfile = fs.createReadStream(cacheFilePath, { encoding: 'utf8' });
+		if (fs.existsSync(file))
+			return await this.loadFromFile(file);
+		else
+			return await this.loadFromWeb(filters);
+	}
 
-			const rl = readline.createInterface({
-				input: jsonfile,
-				crlfDelay: Infinity // Recognizes both \r\n and \n correctly
-			});
+	private async loadFromFile(file: string): Promise<string> {
+		const jsonfile = fs.createReadStream(file, { encoding: 'utf8' });
+		const rl = readline.createInterface({
+			input: jsonfile,
+			crlfDelay: Infinity // Recognizes both \r\n and \n correctly
+		});
 
-			rl.on('line', (line) => {
-				if (line.trim()) {
-					const s = JSON.parse(line);
-					this.inMemoryStore.set(s.scripReferenceKey, s);
-				}
-			});
-
-			rl.on('close', () => {
-				this.isLoaded = true;
-				this.log(`Loaded ${this.inMemoryStore.size} records directly from cache file.`);
-			});
-		}
-		else {
-			this.log('No valid local file found for today. Fetching from web');
-			const promises = [] as any[];
-			for (const s of STOCKCODES) {
-				let todayFileURL = this.getUpdatedUrl(kotakscrips[EXCHANGES[s]]);
-				promises.push(this.processSingleFile(todayFileURL, filters, this.inMemoryStore));
+		rl.on('line', (line) => {
+			if (line.trim()) {
+				const s = JSON.parse(line);
+				this.inMemoryStore.set(s.symbol, s as Scrip);
 			}
-			await Promise.all(promises);
+		});
+
+		rl.on('close', () => {
 			this.isLoaded = true;
-			this.log(`--- Store Ready. ${this.inMemoryStore.size} records cached in RAM. ---`);
+			this.log(`Loaded ${this.inMemoryStore.size} records directly from cache file.`);
+		});
+		return 'success';
+	}
+
+	private async loadFromWeb(filters: { [key: string]: any[] }): Promise<string> {
+		const promises = [] as any[];
+		for (const s of STOCKCODES) {
+			let todayFileURL = this.getUpdatedUrl(kotakscrips[EXCHANGES[s]]);
+			promises.push(this.processPerExchangeCSV(todayFileURL, filters, this.inMemoryStore));
 		}
+		await Promise.all(promises);
+		this.isLoaded = true;
+		this.log(`--- Store Ready. ${this.inMemoryStore.size} records cached in RAM. ---`);
 		return 'success';
 	}
 
@@ -127,12 +131,12 @@ export class ScripStore extends BrokerService {
 		return url.replace(dateRegex, todayStr);
 	}
 
-	private async clearStaleCacheFiles() {
+	private async clearStaleCacheFiles(includesTodays: boolean = false) {
 		this.log('Running background garbage collection on stale disk caches...');
 
 		const files = await fsp.readdir(WEB_DATA_PATH);
 		for (const file of files) {
-			if (file.endsWith(extension) && !file.includes(todayStr)) {
+			if (file.endsWith(extension) && (!includesTodays || !file.includes(todayStr))) {
 				await fsp.unlink(path.join(WEB_DATA_PATH, file));
 				this.log(`[GC] Deleted stale cache file from disk: ${file}`);
 			}
@@ -140,7 +144,7 @@ export class ScripStore extends BrokerService {
 		this.log(`[GC] run successfully complete.`);
 	}
 
-	private async processSingleFile(fileURL: string, filters: { [key: string]: any[] }, store: any) {
+	private async processPerExchangeCSV(fileURL: string, filters: { [key: string]: any[] }, store: any) {
 		const response = await fetch(fileURL);
 		if (!response.ok) {
 			throw new Error(`Failed to fetch ${fileURL}: ${response.statusText}`);
@@ -161,10 +165,13 @@ export class ScripStore extends BrokerService {
 							scrip[cleanKey] = v !== '' ? v.replaceAll('.00', '') : row['pTrdSymbol'];
 						else if (rawKey === 'pInstType')
 							scrip[cleanKey] = v.endsWith('FUT') ? 'FUT' : (v.endsWith('CE') || v.endsWith('PE')) ? 'OPT' : 'IDX'
-						//	else if (rawKey === 'pExpiryDate')
-						//		scrip[cleanKey] = formatExpiry(row['pExchSeg'], v);
-						else scrip[cleanKey] = v;
+						//else if (rawKey === 'pExpiryDate')
+						//	scrip[cleanKey] = formatExpiry(row['pExchSeg'], v);
+						else
+							scrip[cleanKey] = v;
 					}
+					let idx = scrip['symbol'].search(/[0-9]/);
+					scrip['expiry'] = idx > 0 ? scrip['symbol'].slice(idx, idx + 7) : 'NOEXPIRY';
 					scrip['provider'] = 'KOTAK';
 
 					if (filterfn(scrip, filters)) {
@@ -173,7 +180,7 @@ export class ScripStore extends BrokerService {
 					}
 				}
 			},
-			fs.createWriteStream(cacheFilePath, { flags: 'a', encoding: 'utf8' })
+			fs.createWriteStream(todaysFile, { flags: 'a', encoding: 'utf8' })
 		);
 	}
 
@@ -212,7 +219,8 @@ export class ScripStore extends BrokerService {
 		return entry?.symbol;
 	}
 
-	async tearDown(): Promise<any> {
-
+	async tearDown(): Promise<boolean> {
+		this.log('exited');
+		return true;
 	}
 }

@@ -1,10 +1,11 @@
 import { EventEmitter } from "node:events";
 import type { AuthData, provider } from '../../utils/types.js'
 import { WebSocket } from "ws";
-import { ConfigService } from "../../service/config/configservice.mjs";
+import { ConfigService } from "../../service/config/configservice.js";
 import type { NetworkProxy } from "../../utils/networkproxy.js";
 import type { EventService } from "../../service/system/eventservice.js";
 import { Generic } from "../../../common/generic.js";
+import { AuthService } from "../../service/auth/authservice.js";
 
 export interface StreamOptions {
     stockCode: string,
@@ -53,15 +54,15 @@ export abstract class TPAdapter extends Generic {
 
     async init() {
         this.name = `${this.name}-${(this.constructor as any).instCount}`;
-        this.es = ConfigService.getServiceByName('EVENTSERVICE');
-        //this.log('Outer this:', this.constructor.name);
+        this.es = ConfigService.getServiceByName('EVENTSERVICE') as EventService;
+        this.log('Outer this:', this.constructor.name);
         this.es?.addListener(`${this.provider}_auth`, async (authData: AuthData) => {
-            //this.log('Inner this:', this.constructor.name);
+            this.log('Inner this:', this.constructor.name);
             if (!this.isConnected && !this.isConnecting)
                 await this.onAuthData(authData as AuthData);
         });
 
-        const authservice = ConfigService.getServiceByName('AUTHSERVICE');
+        const authservice = ConfigService.getServiceByName('AUTHSERVICE') as AuthService;
         const authData = await authservice.authdata(this.provider);
         if (!this.isConnected && !this.isConnecting)
             await this.onAuthData(authData!);
@@ -73,9 +74,9 @@ export abstract class TPAdapter extends Generic {
 }
 
 export abstract class TPSocket extends TPAdapter {
-    abstract onOpen(): void;
-    abstract onClose(event: any): void;
-    abstract handleMessage(data: any, ...args: any[]): void;
+    protected abstract onOpen(): void;
+    protected abstract onClose(event: any): void;
+    protected abstract handleMessage(data: any, ...args: any[]): void;
     abstract subscribe(symbols: string[], action: string, ...args: any[]): void;
 
 

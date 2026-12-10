@@ -1,7 +1,7 @@
 import { TPSocket } from "./adapter.js";
 import type { AuthData, Quote } from "../../utils/types.js";
 import { NetworkProxy } from "../../utils/networkproxy.js";
-import { ConfigService } from "../../service/config/configservice.mjs";
+import { ConfigService } from "../../service/config/configservice.js";
 
 export class ReplaySocket extends TPSocket {
     constructor() {

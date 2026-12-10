@@ -1,21 +1,27 @@
 import { Generic } from '../../../common/generic.js'
-import { ConfigService } from '../config/configservice.mjs';
+import { ConfigService } from '../config/configservice.js';
 import { getPassword, setPassword } from 'cross-keychain';
+import type { AuthData } from '../../utils/types.js';
+import { GATEWAYS } from '../../utils/constants.js';
+import type { EventService } from '../system/eventservice.js';
+import type { PersistenceService } from '../system/persistence.js';
 
 export class Connector extends Generic {
-
     static authdatatemplate = ['provider', 'date', 'feedUrl', 'baseUrl', 'sid', 'token'];
-    constructor(provider, load_on_start = true) {
-        super();
+    provider: typeof GATEWAYS[number];
+    authdata?: AuthData;
+    initialized: boolean = false;
+    load_on_start: boolean = true;
+    es: EventService;
+
+    constructor(provider: typeof GATEWAYS[number], load_on_start: boolean = true) {
+        super(`${provider}-connector`);
         this.provider = provider;
-        this.name = `${provider}-connector`;
-        this.initialized = false;
         this.es = ConfigService.getServiceByName('EVENTSERVICE');
         this.load_on_start = load_on_start;
-        this.authdata;
     }
 
-    async loadAuthdata(notify) {
+    async loadAuthdata(notify: boolean = true): Promise<boolean> {
         const l_authdata = await Connector.authkeys(this.provider, undefined);
         if (l_authdata?.date === new Date().toDateString()) {
             this.authdata = l_authdata;
@@ -26,7 +32,7 @@ export class Connector extends Generic {
         return this.initialized;
     }
 
-    async saveAndNotify(authdata) {
+    async saveAndNotify(authdata: AuthData): Promise<{ status: string, reason?: string }> {
         if (authdata?.date === new Date().toDateString()) {
             this.authdata = authdata;
             this.es.emit(`${this.provider}_auth`, this.authdata);
@@ -37,38 +43,38 @@ export class Connector extends Generic {
         return { status: 'error', reason: 'authdata is not valid ' + authdata.toString() }
     }
 
-    static async authkeys(id, cred) {
+    static async authkeys(id: string, cred?: any) {
         if (process.env.KEYCHAIN === 'Y')
             return await Connector.keyring(id, cred);
         else
             return await Connector.lmdb(id, cred);
     }
 
-    static async lmdb(provider, cred) {
-        const ps = ConfigService.getServiceByName('PERSISTENCESERVICE');
+    static async lmdb(provider: string, cred: any) {
+        const ps = ConfigService.getServiceByName('PERSISTSERVICE') as PersistenceService;
         if (cred === undefined)
-            cred = ps.get(`authkeys_${provider}`);
+            cred = ps.getString(`authkeys_${provider}`);
         else
-            await ps.set(`authkeys_${provider}`, cred);
+            await ps.setString(`authkeys_${provider}`, cred);
 
         return cred;
     }
 
-    static async keyring(provider, cred) {
-        const entries = cred ? Array.from(Object.entries(cred)) : Connector.authdatatemplate.map((k) => [k, undefined]);
+    static async keyring(provider: string, cred: any) {
+        const entries = cred ? Array.from(Object.entries(cred)) : Connector.authdatatemplate.map((k) => [k, undefined]) as [string, string | undefined][];
         if (cred === undefined)
             cred = {};
 
         for (const [k, v] of entries) {
             if (v === undefined)
-                cred[k] = await getPassword(provider, k);
+                cred[k as any] = await getPassword(provider, k as any);
             else
-                await setPassword(provider, k, v);
+                await setPassword(provider, k as any, v as any);
         }
-        return cred;
+        return cred as AuthData;
     }
 
-    async remoteFetch(provider) {
+    async remoteFetch(provider: typeof GATEWAYS[number]) {
         const commonutils = ConfigService.getServiceByName('COMMONSERVICE');
         const l_authdata = await commonutils.tpValues(provider);
         return await this.saveAndNotify(l_authdata);
@@ -76,11 +82,11 @@ export class Connector extends Generic {
 }
 
 export class ICICIConnector extends Connector {
-    constructor(provider, load_on_start) {
+    constructor(provider: typeof GATEWAYS[number], load_on_start: boolean = true) {
         super(provider, load_on_start);
     }
 
-    async authenticate(authcode) {
+    async authenticate(authcode: string) {
         return await this.saveAndNotify({
             sid: authcode, provider: this.provider,
             date: new Date().toDateString()
@@ -89,11 +95,11 @@ export class ICICIConnector extends Connector {
 }
 
 export class KotakConnector extends Connector {
-    constructor(provider, load_on_start) {
+    constructor(provider: typeof GATEWAYS[number], load_on_start: boolean = true) {
         super(provider, load_on_start);
     }
 
-    async authenticate(authcode) {
+    async authenticate(authcode: string): Promise<{ status: string, reason?: string }> {
         const lr = await this.apiLogin(authcode);
         if (!lr.ok)
             return { status: 'error', reason: 'login api call not completed ' + lr.statusText };
@@ -108,7 +114,7 @@ export class KotakConnector extends Connector {
         return await this.saveAndNotify(l_authdata);
     }
 
-    apiLogin(num) {
+    apiLogin(num: string) {
         const options = {
             method: "POST",
             headers: {
@@ -122,10 +128,10 @@ export class KotakConnector extends Connector {
                 totp: num
             })
         };
-        return fetch(process.env.kotak_loginURL, options);
+        return fetch(process.env.kotak_loginURL!, options as RequestInit);
     }
 
-    apiValidate(sid, token) {
+    apiValidate(sid: string, token: string) {
         const options = {
             method: "POST",
             headers: {
@@ -139,6 +145,6 @@ export class KotakConnector extends Connector {
                 mpin: process.env.kotak_mpin
             }),
         };
-        return fetch(process.env.kotak_valURL, options);
+        return fetch(process.env.kotak_valURL!, options as RequestInit);
     }
 }

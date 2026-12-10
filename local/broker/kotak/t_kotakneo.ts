@@ -1,4 +1,4 @@
-import { ConfigService } from '../../service/config/configservice.mjs';
+import { ConfigService } from '../../service/config/configservice.js';
 import { BrokerTradeServiceImpl } from '../common/t_broker_interface.js';
 import { EXCHANGES } from '../../utils/constants.js';
 import { KotakAdapter } from '../clients/kotakadapter.js';

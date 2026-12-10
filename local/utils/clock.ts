@@ -1,4 +1,4 @@
-import http from 'node:http'
+import http, { type IncomingMessage, type ServerResponse } from 'node:http';
 
 // Global synchronization state variables
 let anchorAtomicTimeMs = 0n; // True atomic time anchor in milliseconds
@@ -58,20 +58,20 @@ async function synchronizeTimeMultiSample() {
     }
 
     // Sort results by Round-Trip Time (RTT) to locate the outliers
-    results.sort((a, b) => a.rtt - b.rtt);
+    results.sort((a: any, b: any) => a!.rtt - b!.rtt);
 
     // Discard the absolute lowest and absolute highest latency spikes
-    const filteredSamples = results.slice(1, -1);
+    const filteredSamples = results.slice(1, -1) as any;
 
     // Compute the mathematical average of the remaining stable median samples
-    const totalAtomicTime = filteredSamples.reduce((sum, item) => sum + BigInt(item.atomicTimeMs), 0n);
-    const averagedAtomicTimeMs = totalAtomicTime / BigInt(filteredSamples.length);
-    const averageRtt = filteredSamples.reduce((sum, item) => sum + item.rtt, 0) / filteredSamples.length;
+    const totalAtomicTime: bigint = filteredSamples.reduce((sum: bigint, item: { atomicTimeMs: number; }) => sum + BigInt(item!.atomicTimeMs!), 0n);
+    const averagedAtomicTimeMs: number = Number(totalAtomicTime / BigInt(filteredSamples.length));
+    const averageRtt: number = filteredSamples.reduce((sum: number, item: { rtt: number; }) => sum + item!.rtt!, 0) / filteredSamples.length;
 
     // Lock the averaged true atomic time to CPU hardware ticks
     anchorHrTimeNs = process.hrtime.bigint();
-    anchorAtomicTimeMs = averagedAtomicTimeMs;
-    lastSyncTimeIso = new Date(Number(averagedAtomicTimeMs)).toISOString();
+    anchorAtomicTimeMs = BigInt(averagedAtomicTimeMs);
+    lastSyncTimeIso = new Date(averagedAtomicTimeMs).toISOString();
 
     console.log(`[Sync Success] Outliers scrubbed. Stable Samples: ${filteredSamples.length} | Avg RTT: ${averageRtt.toFixed(1)}ms | Sync Anchored.`);
 }
@@ -97,11 +97,11 @@ synchronizeTimeMultiSample();
 
 // 2. Schedule automatic burst re-syncs every 30 minutes
 const THIRTY_MINUTES_MS = 30 * 60 * 1000;
-syncIntervalTimer = setInterval(synchronizeTimeMultiSample, THIRTY_MINUTES_MS);
+syncIntervalTimer = setInterval(synchronizeTimeMultiSample, THIRTY_MINUTES_MS) as any;
 
 // 3. Start local HTTP API architecture
-const server = http.createServer((req, res) => {
-    if (req.url.startsWith('/api/exact-time')) {
+const server = http.createServer((req: IncomingMessage, res: ServerResponse) => {
+    if (req.url!.startsWith('/api/exact-time')) {
         const independentTimeMs = getIndependentTimeMs();
 
         res.writeHead(200, {
@@ -123,5 +123,5 @@ const server = http.createServer((req, res) => {
 });
 
 server.listen(5001, () => {
-    console.log('🚀 Jitter-Insulated API Server active at http://localhost:5001/api/exact-time');
+    console.log('Jitter-Insulated API Server active at http://localhost:5001/api/exact-time');
 });

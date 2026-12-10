@@ -1,7 +1,7 @@
 import { App } from "./app.js";
 import { WSServer, WebSocket } from '../common/import.js';
 import type { EventService } from '../local/service/system/eventservice.js';
-import { ConfigService } from '../local/service/config/configservice.mjs';
+import { ConfigService } from '../local/service/config/configservice.js';
 import type { Order, Quote } from '../local/utils/types.js';
 
 const wsport = process.env.PORT_WSS;

@@ -1,4 +1,4 @@
-import { ConfigService } from '../../service/config/configservice.mjs';
+import { ConfigService } from '../../service/config/configservice.js';
 import { UserService } from '../../../common/service.js';
 
 export class OrderSimulator extends UserService {

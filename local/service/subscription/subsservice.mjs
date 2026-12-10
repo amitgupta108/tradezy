@@ -1,4 +1,4 @@
-import { ConfigService } from "../config/configservice.mjs";
+import { ConfigService } from "../config/configservice.js";
 import { SubscribersMap } from "./subscription.mjs";
 import { UserService } from "../system/service.js";
 

@@ -1,23 +1,35 @@
 import { SystemService } from '../../../common/service.js';
-import { Connector, KotakConnector, ICICIConnector } from './connector.mjs';
-import { ConfigService } from '../config/configservice.mjs';
+import { Connector, KotakConnector, ICICIConnector } from './connector.js';
+import { ConfigService } from '../config/configservice.js';
 import { webclients, serverclients, modes, access } from '../../utils/constants.js';
+import type { EventService } from '../system/eventservice.js';
+import type { TFeature, TMode } from '../../utils/types.js';
 
 export class AuthService extends SystemService {
-    constructor(name) {
+    eventservice?: EventService;
+    connectors: {
+        KOTAK: KotakConnector;
+        ICICI: ICICIConnector;
+    };
+    webclients: any[];
+    serverclients: any[];
+    modes: any;
+    access: any;
+
+    constructor(name: string) {
         super(name);
         this.webclients = webclients;
         this.serverclients = serverclients;
         this.modes = modes;
         this.access = access;
         this.connectors = {
-            kotak: new KotakConnector('kotak', true),
-            icici: new ICICIConnector('icici', true)
+            KOTAK: new KotakConnector('KOTAK', true),
+            ICICI: new ICICIConnector('ICICI', true)
         }
     }
 
     async init() {
-        this.eventservice = ConfigService.getServiceByName('EVENTSERVICE');
+        this.eventservice = ConfigService.getServiceByName('EVENTSERVICE') as EventService;
         this.eventservice.addListener('ext_auth', ({ provider, authcode }) => {
             this.authenticate(provider, authcode);
         });
@@ -33,19 +45,19 @@ export class AuthService extends SystemService {
         return { status: status };
     }
 
-    async authenticate(provider, authcode) {
+    async authenticate(provider: string, authcode: string) {
         if (['tp-icici-p', 'tp-kotak-p'].includes(authcode))
             return await this.connectors[provider].remoteFetch(provider);
         else
             return await this.connectors[provider].authenticate(authcode);
     }
 
-    async authdata(provider) {
+    async authdata(provider: string) {
         return await Connector.authkeys(provider, undefined);
     }
 
-    validate(appid, mode) {
-        let profile = this.webclients.find((app) => {
+    validate(appid: string, mode: string) {
+        let profile = this.webclients.find((app: any) => {
             return app.appid === appid
                 && app.mode === mode
         });
@@ -64,12 +76,12 @@ export class AuthService extends SystemService {
         }
     }
 
-    getFeatureModeforApp(appid, feature) {
-        const mode = this.webclients.find((e) => e.appid === appid)?.mode;
+    getFeatureModeforApp(appid: string, feature: TFeature) {
+        const mode = this.webclients.find((e: any) => e.appid === appid)?.mode;
         return this.modes[mode][feature];
     }
 
-    checkAccess(eventName, mode) {
+    checkAccess(eventName: string, mode: TMode) {
         const usertype = ConfigService.getProfile(mode);
         if (Object.hasOwn(usertype, 'view') && this.access['view'].includes(eventName))
             return true;
@@ -83,4 +95,6 @@ export class AuthService extends SystemService {
         return false;
     }
 
+    async tearDown(): Promise<any> {
+    }
 }

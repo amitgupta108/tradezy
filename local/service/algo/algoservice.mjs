@@ -1,5 +1,5 @@
-import { eventservice } from './eventservice.mjs'
-import { ConfigService as config, ConfigService } from '../config/configservice.mjs';
+import { eventservice } from '../system/eventservice.js'
+import { ConfigService as config, ConfigService } from '../config/configservice.js';
 
 class AlgoService {
     constructor(name, market_service, trade_service) {

@@ -1,8 +1,9 @@
-import { ConfigService } from '../../service/config/configservice.mjs';
+import { ConfigService } from '../../service/config/configservice.js';
 import { KMDClient } from '../clients/kmdsocket.js';
 import { BrokerMarketDataImpl } from '../common/m_broker_interface.js';
 import { ScripStore } from '../../service/scripstore.js';
 import { ResponseManager } from '../../api/response.js';
+import type { Configurations } from '../../service/config/configurations.js';
 import { KotakAdapter } from '../clients/kotakadapter.js';
 import type { Quote } from '../../utils/types.js';
 
@@ -22,7 +23,7 @@ export class KotakMarketDataLive extends BrokerMarketDataImpl {
             this.scripstore = ConfigService.getServiceByName('SCRIPSTORE') as ScripStore;
 
             this.adapter = await KMDClient.getInstance() as any as KMDClient;
-            this.adapter.addListener('snapshot', (arg) => this.onSnapshot(arg));
+            this.adapter.addListener('snapshot', (q: Quote) => this.onSnapshot(q));
 
             this.adapter.addListener('IDX', (q: Quote) => this.onIndexQ(q));
             this.adapter.addListener('FUT', (q: Quote) => this.onFutQ(q));
@@ -34,12 +35,13 @@ export class KotakMarketDataLive extends BrokerMarketDataImpl {
         return this.initialized;
     }
 
-    start(stockCodes: string[]) {
-        const configurations = ConfigService.getServiceByName('CONFIGURATIONS') as any;
+    start(stockCodes: string[], optionchain?: boolean) {
+        const configurations = ConfigService.getServiceByName('CONFIGURATIONS') as Configurations;
         for (const s of stockCodes) {
-            const { status, underlying } = configurations.isMarketOpen(s);
-            if (status) {
-                this.adapter?.subsAction([underlying], 'subscribe');
+            const marketOpen = configurations.isMarketOpen(s);
+            if (marketOpen) {
+                const logicalname = optionchain ? [`${s}#underlying`, `${s}#optionchain`] : [`${s}#underlying`]
+                this.adapter?.subsAction(logicalname, 'subscribe');
             }
         }
     }

@@ -1,7 +1,7 @@
 
 import { BrokerService } from "../../../../common/service.js";
 import { KMDClient } from "../../../broker/clients/kmdsocket.js";
-import { ConfigService } from "../../config/configservice.mjs";
+import { ConfigService } from "../../config/configservice.js";
 import type { EventService } from "../../system/eventservice.js";
 import type { Order } from "../../../utils/types.js";
 

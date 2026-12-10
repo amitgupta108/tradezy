@@ -1,6 +1,6 @@
 import { Generic } from '../../../common/generic.js';
 import { EXCHANGES, STOCKCODES, STRIKE_SIZE, OPT_CONFIG } from '../../utils/constants.js';
-import { ConfigService } from '../config/configservice.mjs';
+import { ConfigService } from '../config/configservice.js';
 import type { Quote } from '../../utils/types.js';
 import { EventService } from '../system/eventservice.js';
 

@@ -2,11 +2,12 @@ import { IncomingMessage, ServerResponse } from 'node:http';
 import { App } from "./app.js";
 import { Socket } from "../common/import.js";
 import { SocketIO } from "../common/import.js";
-import { apiserver } from "../local/apiserver.mjs";
-import { ConfigService } from "../local/service/config/configservice.mjs";
+import { apiserver } from "../local/apiserver.js";
+import { ConfigService } from "../local/service/config/configservice.js";
 import { streamer } from "../local/stream.js";
 import { DataApi, UserDataApi } from "../local/api/data.js";
-import type { Profile } from '../local/utils/types.js';
+import type { Profile, TMode, TServiceKey } from '../local/utils/types.js';
+import type { AuthService } from '../local/service/auth/authservice.js';
 
 export class WebApp extends App {
     server?: SocketIO;
@@ -16,6 +17,17 @@ export class WebApp extends App {
     httpport?: string;
     httpsport?: string;
     userdataApi?: UserDataApi;
+
+    config = {
+        autorun: true,
+        delay: 20,
+        provider: "KOTAKLIVEVIEW" as TServiceKey,
+        optionchain: true,
+        stockcodes: [
+            "NIFTY",
+            "CRUDEOIL"
+        ]
+    }
 
     constructor(name: string) {
         super(name);
@@ -39,7 +51,7 @@ export class WebApp extends App {
 
     async start() {
         const statuses = await ConfigService.initializeAll();
-        if (statuses.includes(false)) {
+        if (statuses?.includes(false)) {
             this.error('Failed to initialize one or more services');
             return;
         }
@@ -48,14 +60,13 @@ export class WebApp extends App {
         this.dataApi = new DataApi();
         this.userdataApi = new UserDataApi();
 
-        const config = this.getConfig();
-        this.log(`Initialization complete. Run configuration: ${JSON.stringify(config)}`);
+        this.log(`Initialization complete. Run configuration: ${JSON.stringify(this.config)}`);
 
-        if (config.autorun) {
+        if (this.config.autorun) {
             setTimeout(() => {
-                const s = ConfigService.getServiceByName(config.provider);
-                s.start(config.stockcodes);
-            }, config.delay * 1000);
+                const s = ConfigService.getServiceByName(this.config.provider);
+                s.start(this.config.stockcodes, this.config.optionchain);
+            }, this.config.delay * 1000);
         }
     }
 
@@ -63,8 +74,8 @@ export class WebApp extends App {
         const appid = s.handshake.auth.appid;
         const mode = s.handshake.auth.mode;
 
-        const as = ConfigService.getServiceByName('AUTHSERVICE');
-        const profile = as.validate(appid, mode) as Profile
+        const as = ConfigService.getServiceByName('AUTHSERVICE') as AuthService;
+        const profile = as.validate(appid, mode) as Profile;
         if (!profile) {
             this.error(`app ${appid} not authenticated for mode ${mode}`);
             s.disconnect();
@@ -104,7 +115,7 @@ export class WebApp extends App {
         });
     }
 
-    registerHandlers(s: Socket, appid: string, mode: string) {
+    registerHandlers(s: Socket, appid: string, mode: TMode) {
         const profile = ConfigService.getProfile(mode);
 
         if (Object.hasOwn(profile, 'view'))
