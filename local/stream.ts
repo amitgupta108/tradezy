@@ -73,7 +73,7 @@ class StreamingService extends SystemService {
     }
 
     private finalEmit(s: any, type: string, msg: any): void {
-        s.emit(type, msg);
+        //s.emit(type, msg);
     }
 
     addToUserMap(appid: string, app_obj: UserMapEntry): void {

@@ -1,18 +1,34 @@
 import { BrokerImpl } from "./m_broker_interface.js";
-import { streamer } from "../../stream.js";
-import type { Order, ExOrder } from "../../utils/types.js";
-
+import type { Order, TProviderKey } from "../../utils/types.js";
+import { ConfigService } from "../../service/config/configservice.js";
+import { ResponseManager } from "../../api/response.js";
 export abstract class BrokerTradeServiceImpl extends BrokerImpl {
 
-    protected counter: number = 0;
+    protected localid: number = 0;
     protected orders: Map<string, Order> = new Map();
-    abstract placeOrder(order: Order, isModify: boolean): Promise<any>;
-    abstract getUpdatedOrder(local: Order, remote: any): Order;
-    abstract formatOrder(order: any): Order | undefined;
-    abstract findLocalMatch(remote: any): Order | undefined;
+    protected respmanager!: ResponseManager;
+    protected trade_mode!: TProviderKey;
+
+    protected abstract addListener(): Promise<boolean>;
+    protected abstract placeOrder(order: Order, isModify: boolean): Promise<any>;
+    protected abstract getUpdatedOrder(local: Order, remote: any): Order;
+    protected abstract formatOrder(order: any): Order | undefined;
+    protected abstract findLocalMatch(remote: any): Order | undefined;
+    abstract orderbook(appid: string, stockCode: string, cached?: boolean): Promise<Order[]> | Order[];
 
     constructor(name: string) {
         super(name);
+    }
+
+    async init(): Promise<boolean> {
+        if (!this.initialized) {
+            this.trade_mode = ConfigService.getKeyByFeature(this.name, 'trade') as TProviderKey;
+            this.respmanager = ConfigService.getServiceByName('RESPONSEMANAGER') as ResponseManager;
+
+            await this.addListener();
+            this.initialized = true;
+        }
+        return this.initialized;
     }
 
     async order(appid: string, order: Order) {
@@ -25,31 +41,36 @@ export abstract class BrokerTradeServiceImpl extends BrokerImpl {
         return response;
     }
 
-    notifyOrder(order: any): void {
-        if (['open', 'complete', 'rejected', 'cancelled'].includes(order.ordSt)) {
-            this.log('order notifcation ' + order?.ordSt + ' ' + order?.nOrdNo);
+    getOrders(): Order[] {
+        return Array.from(this.orders.values());
+    }
 
-            let local = this.orders.get(order.nOrdNo);
+    notifyOrder(order: any, notifier: string): void {
+        if (notifier === 'HSICLIENT' && ['open', 'complete', 'rejected', 'cancelled'].includes(order.ordSt) ||
+            notifier === 'ORDERENGINE' && ['OPENED', 'COMPLETED', 'REJECTED', 'CANCELLED'].includes(order.state)) {
+
+            this.log('order notifcation ' + (order?.ordSt || order?.state) + ' ' + (order?.nOrdNo || order?.orderid));
+
+            let local = this.orders.get(order.nOrdNo || order.orderid!);
             if (local !== undefined)
                 local = this.getUpdatedOrder(local, order);
             else
                 local = this.getFormattedOrder(order);
 
-            streamer.emitOrders(local);
+            this.respmanager.emitOrder(this.trade_mode!, local);
         }
     }
 
-    private newOrder(appid: string, order: any) {
-        order.localid = ++this.counter;
-        order.submit_t = Date.now();
+    private newOrder(appid: string, order: Order): Promise<Order> {
+        order.localid = (this.localid++).toString();
         order.appid = appid;
         this.orders.set(order.localid, order);
 
         return this.placeOrder(order, false);
     }
 
-    private modifyOrder(appid: string, order: any) {
-        const openorder = this.orders.get(order.orderid);
+    private modifyOrder(appid: string, order: Order): Promise<Order> | undefined {
+        const openorder = this.orders.get(order.orderid!);
         if (openorder !== undefined && ['OPENED', 'SUBMITTED'].includes(openorder.state!))
             return this.placeOrder(order, true);
     }
@@ -67,7 +88,7 @@ export abstract class BrokerTradeServiceImpl extends BrokerImpl {
         return local;
     }
 
-    async placeStopLossOrder(order: ExOrder) {
+    async placeStopLossOrder(order: Order) {
         const neworder = structuredClone(order);
         const trg_delta = 3;
         const lmt_delta = 1;

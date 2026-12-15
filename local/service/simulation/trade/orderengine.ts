@@ -3,13 +3,14 @@ import { BrokerService } from "../../../../common/service.js";
 import { KMDClient } from "../../../broker/clients/kmdsocket.js";
 import { ConfigService } from "../../config/configservice.js";
 import type { EventService } from "../../system/eventservice.js";
-import type { Order } from "../../../utils/types.js";
+import type { Order, Quote } from "../../../utils/types.js";
 
 export class OrderEngine extends BrokerService {
     adapter?: KMDClient;
     orders: Order[] = [];
     pendingSymbols: string[] = [];
     es?: EventService;
+    next_orderid: number = 100000;
 
     constructor(name: string) {
         super(name)
@@ -19,7 +20,7 @@ export class OrderEngine extends BrokerService {
         if (!this.initialized) {
             this.es = ConfigService.getServiceByName('EVENTSERVICE');
             this.adapter = await KMDClient.getInstance() as unknown as KMDClient;
-            this.adapter.addListener('quote', (q: any) => {
+            this.adapter.addListener('OPT', (q: Quote) => {
                 this.onQuotes(q);
             });
             this.initialized = true;
@@ -27,56 +28,89 @@ export class OrderEngine extends BrokerService {
         return this.initialized
     }
 
-    placeOrder(order: Order) {
+    getAllOrders(): Order[] {
+        return this.orders;
+    }
+
+    placeOrder(order: Order): Order {
+        order.state = 'OPENED';
+        order.orderid = (this.next_orderid++).toString();
         this.orders.push(order);
 
         const open = this.orders.filter((o) => o.state === 'OPENED');
         this.pendingSymbols = [...new Set(open.map((o) => o.symbol))];
+
+        this.es?.emit('tp_order', order, this.name);
+        return order;
     }
 
-    private onQuotes(quote: any) {
-        if (this.pendingSymbols.includes(quote.symbol)) {
-            this.executeOrder(quote);
+    cancelOrder(orderid: string) {
+        const order = this.orders.find((o) => o.orderid === orderid);
+        if (order) {
+            order.state = 'CANCELLED';
+            this.es?.emit('tp_order', order, this.name);
         }
     }
 
-    private executeOrder(q: any) {
-        this.openOrders(q.symbol).forEach(order => {
-            if (order.ordertype === 'MKT')
-                this.executeMktOrder(order, q);
-            else if (order.ordertype === 'LMT')
-                this.executeLmtOrder(order, q);
-        });
+    private onQuotes(quote: Quote) {
+        if (this.pendingSymbols.includes(quote.symbol)) {
+            this.executeOrder(quote);
+        }
     }
 
     private openOrders(symbol: string) {
         return this.orders.filter(o => o.symbol === symbol && o.state === 'OPENED');
     }
 
+    private executeOrder(q: Quote) {
+        this.openOrders(q.symbol).forEach(order => {
+            if (order.ordertype === 'MKT')
+                this.executeMktOrder(order, q);
+            else if (order.ordertype === 'LMT')
+                this.executeLmtOrder(order, q);
+            else if (order.ordertype === 'SL-LMT')
+                this.executeLMTSL(order, q);
+            else if (order.ordertype === 'SL-MKT')
+                this.executeMKTSL(order, q);
+        });
+    }
+
     private executeMktOrder(order: Order, q: any) {
-        if (order.action === 'B' && q.sell?.price > 0) {
-            this.trade(order, q.sell.price);
-        } else if (order.action === 'S' && q.buy?.price > 0) {
-            this.trade(order, q.buy.price);
+        if (order.action === 'B' && q.ask[0]?.price > 0) {
+            this.trade(order, q.ask[0].price);
+        } else if (order.action === 'S' && q.bid[0]?.price > 0) {
+            this.trade(order, q.bid[0].price);
         }
     }
 
     private executeLmtOrder(order: Order, q: any) {
-        const price = order.action === 'B' ? q.buy?.price : q.sell?.price;
+        const price = order.action === 'B' ? q.bid[0].price : q.ask[0].price;
         if (price > 0 && ((order.action === 'B' && price <= order.lmt_price!) || (order.action === 'S' && price >= order.lmt_price!))) {
             this.trade(order, price);
         }
     }
 
-    private trade(order: Order, price: number) {
-        const trade = {
-            symbol: order.symbol,
-            pricedAt: price,
-            fiiled_q: order.quantity,
-            exec_t: Date.now(),
-            state: 'COMPELETED'
-        };
-        this.es?.emit('ordersim', trade);
+    private executeLMTSL(order: Order, q: any) {
+        const price = order.action === 'B' ? q.bid[0].price : q.ask[0].price;
+        if (price > 0 && ((order.action === 'B' && price <= order.lmt_price!) || (order.action === 'S' && price >= order.lmt_price!))) {
+            this.trade(order, price);
+        }
+    }
+
+    private executeMKTSL(order: Order, q: any) {
+        const price = order.action === 'B' ? q.bid[0].price : q.ask[0].price;
+        if (price > 0 && ((order.action === 'B' && price <= order.lmt_price!) || (order.action === 'S' && price >= order.lmt_price!))) {
+            this.trade(order, price);
+        }
+    }
+
+    private trade(order: any, price: number) {
+        order.pricedAt = price
+        order.filled_q = order.quantity
+        order.exec_t = Date.now()
+        order.state = 'COMPLETED'
+
+        this.es?.emit('tp_order', order, this.name);
     }
 
     async tearDown() {

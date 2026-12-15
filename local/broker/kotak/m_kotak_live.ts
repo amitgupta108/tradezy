@@ -40,8 +40,9 @@ export class KotakMarketDataLive extends BrokerMarketDataImpl {
         for (const s of stockCodes) {
             const marketOpen = configurations.isMarketOpen(s);
             if (marketOpen) {
-                const logicalname = optionchain ? [`${s}#underlying`, `${s}#optionchain`] : [`${s}#underlying`]
-                this.adapter?.subsAction(logicalname, 'subscribe');
+                const logicalnames = optionchain ? [`${s}#underlying`, `${s}#optionchain`] : [`${s}#underlying`]
+                this.adapter?.subsAction(logicalnames, 'subscribe');
+                break;
             }
         }
     }
@@ -50,14 +51,19 @@ export class KotakMarketDataLive extends BrokerMarketDataImpl {
         this.adapter!.subsAction(symbols, action);
     }
 
-    history(symbol: string, startDate: string, endDate: string, interval: string = '5min') {
+    async history(symbol: string, startDate: string, endDate: string, interval: string = '5min'): Promise<any[]> {
         const request = {
             neosymbol: this.scripstore?.getSubsRequest('KOTAK', symbol),
             fromdate: startDate,
             todate: endDate,
             interval: interval
         };
-        return this.datalink!.get('history', request);
+        const resp = await this.datalink!.get('history', request);
+        if (resp.ok) {
+            return (await resp.json()).data?.candles;
+        }
+        this.error(`historyv2 failed ${symbol} ${resp.status} ${resp.statusText}`);
+        return [];
     }
 
     async getQuote(symbols: string[]): Promise<number[] | undefined> {

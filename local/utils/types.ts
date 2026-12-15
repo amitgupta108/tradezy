@@ -100,6 +100,7 @@ export type VIEWMODE = 'HISTORY' | 'REPLAY' | 'LIVE_5';
 export interface Order {
     appid?: string;
     orderid?: string;
+    localid?: string;
     lmt_price?: number;
     trg_price?: number;
     product: PRODUCT;
@@ -110,10 +111,8 @@ export interface Order {
     symbol: string;
     source: SOURCE;
     isModify: boolean;
+    submit_t?: number;
     autosl: boolean
-}
-
-export interface ExOrder extends Order {
     exec_t: number;
     filled_q: number;
     pricedAt: number;

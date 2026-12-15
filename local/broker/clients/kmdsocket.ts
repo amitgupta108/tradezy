@@ -1,18 +1,29 @@
+import { once } from 'node:events';
 import { ConfigService } from '../../service/config/configservice.js';
 import { ScripStore } from '../../service/scripstore.js';
 import { PacketParser, MESSAGE_CODES, EXCHANGE_SEGMENTS } from '../../utils/PacketParser.js';
 import type { AuthData, Quote } from '../../utils/types.js';
-import { TPSocket, type StreamOptions } from './adapter.js';
-import { EXCHANGES, FUT_EXPIRIES, OPT_EXPIRIES, STRIKE_SIZE } from '../../utils/constants.js';
+import { TPSocket } from './adapter.js';
+import { FUT_EXPIRIES, OPT_EXPIRIES, STRIKE_SIZE } from '../../utils/constants.js';
+import type { IEvent } from '../../service/system/eventservice.js';
 
 export class KMDClient extends TPSocket {
     dividers: { [key: string]: { key: 'divider'; value: number }[] } = {};
     subscribedSymbols: Map<string, string> = new Map();
-    ocSubsAwaited: Array<{ sc: string, ul: string }> = [];
+    ocSubsAwaited: Array<{ sc: string, ul: string, ex?: string }> = [];
     store?: ScripStore;
 
     constructor() {
         super('KMDCLIENT', 'KOTAK');
+    }
+
+    async init(): Promise<void> {
+        super.init();
+        this.es?.createEvent('oc_reload', { type: 'interval', active: true, timeInMinutes: 5 } as IEvent);
+        this.es?.addListener('oc_reload', () => {
+            if (this.isConnected)
+                this.reviewStrikes();
+        });
     }
 
     onOpen() {
@@ -71,7 +82,7 @@ export class KMDClient extends TPSocket {
 
     private handleIndexQuotes(packet: Buffer, exCode: number) {
         const parsed = PacketParser.decodeIndex(packet, this.dividers[EXCHANGE_SEGMENTS[exCode]]['divider']) as any;
-        parsed.symbol = this.store?.getSymbol(this.provider, parsed.token);
+        parsed.symbol = this.store?.getSymbol(this.provider, parsed.name);
         this.eventer.emit('IDX', parsed as Quote);
     }
 
@@ -148,10 +159,15 @@ export class KMDClient extends TPSocket {
     subsAction(symbols: string[], action: string) {
         if (this.isConnected) {
             const resolved: string[] = [];
-            for (const s of symbols) {
-                const symbol = s.includes('#') ? this.resolveSymbol(s) : s;
-                if (symbol !== undefined)
-                    resolved.push(symbol);
+            for (const symbol of symbols) {
+                if (symbol.includes('#')) {
+                    const [stockCode, name, expiry] = symbol.split('#');
+                    const ulSymbol = this.getUnderlying(stockCode);
+                    if (name === 'optionchain')
+                        this.awaitOCOnUL(stockCode, ulSymbol, expiry);
+                    else
+                        resolved.push(ulSymbol);
+                }
             }
             this.tokenizeNSubscribe(resolved, action);
             return;
@@ -176,43 +192,33 @@ export class KMDClient extends TPSocket {
         this.subscribe(full, 'Scrips', action, false);
     }
 
-    private resolveSymbol(symbolStr: string): string | undefined {
-        const [stockCode, name] = symbolStr.split('#');
-        const symbol = this.getUnderlying(stockCode);
-        if (name === 'optionchain') {
-            this.ocSubsAwaited.push({ sc: stockCode, ul: symbol });
-            const event = symbol.endsWith("FUT") ? "FUT" : "IDX";
-            this.eventer.once(event, (q: Quote) => {
-                const idx = this.ocSubsAwaited.findIndex((p) => p.ul === symbol);
-                if (idx !== -1) {
-                    this.subscribeOC(this.ocSubsAwaited[idx].sc, q);
-                    this.ocSubsAwaited.splice(idx, 1);
-                }
-            });
-        }
-        else
-            return symbol;
-    }
-
     private getUnderlying(stockCode: string): string {
         return stockCode === 'CRUDEOIL' ? stockCode + FUT_EXPIRIES[stockCode]['FIRST'] + 'FUT' : stockCode;
     }
 
-    subscribeOC(stockCode: string, quote: Quote, expiry?: string) {
-        const strikes = this.strikes(stockCode, expiry || OPT_EXPIRIES[stockCode]['FIRST'], quote.ltp);
-        this.tokenizeNSubscribe(strikes, 'subscribe');
+    private reviewStrikes() {
+        Array.from(this.subscribedSymbols.entries()).filter(([symbol, token]) => {
+            return symbol.includes('#optionchain');
+        }).map(([symbol, expiry]) => {
+            this.awaitOCOnUL(symbol.split('#')[0], this.getUnderlying(symbol.split('#')[0]), expiry);
+        });
     }
 
-    private getOptionChain(options: StreamOptions) {
-        const store = ConfigService.getServiceByName('SCRIPSTORE');
-        const symbols = [] as string[];
-        for (const exp of options.expiries) {
-            symbols.concat(this.strikes(options.stockCode, exp, options.strikes).map((s) => {
-                const scrip = store.findScripByRefKey(s);
-                return scrip.exchangeSegment + '|' + scrip.token;
-            }));
-        }
-        return symbols;
+    private awaitOCOnUL(stockCode: string, ulSymbol: string, expiry: string) {
+        this.subscribedSymbols.set(stockCode + '#optionchain', expiry || OPT_EXPIRIES[stockCode]['FIRST']);
+        this.ocSubsAwaited.push({ sc: stockCode, ul: ulSymbol, ex: expiry });
+        const event = ulSymbol.endsWith("FUT") ? "FUT" : "IDX";
+
+        once(this.eventer, event, { signal: AbortSignal.timeout(300000) })
+            .then((args: any[]) => {
+                const q = args[0] as Quote;
+                const idx = this.ocSubsAwaited.findIndex((p) => p.ul === ulSymbol);
+                if (idx !== -1) {
+                    const strikes = this.strikes(stockCode, expiry || OPT_EXPIRIES[stockCode]['FIRST'], q.ltp);
+                    this.tokenizeNSubscribe(strikes, 'subscribe');
+                    this.ocSubsAwaited.splice(idx, 1);
+                }
+            });
     }
 
     private strikes(stockCode: string, expiry: string, price: number = 0): string[] {
@@ -227,7 +233,20 @@ export class KMDClient extends TPSocket {
         }
         return strikes;
     }
+
     /*
+    private getOptionChain(options: StreamOptions) {
+        const store = ConfigService.getServiceByName('SCRIPSTORE');
+        const symbols = [] as string[];
+        for (const exp of options.expiries) {
+            symbols.concat(this.strikes(options.stockCode, exp, options.strikes).map((s) => {
+                const scrip = store.findScripByRefKey(s);
+                return scrip.exchangeSegment + '|' + scrip.token;
+            }));
+        }
+        return symbols;
+    }
+
     streamAction(options: StreamOptions[]) {
         const store = ConfigService.getServiceByName('SCRIPSTORE');
 

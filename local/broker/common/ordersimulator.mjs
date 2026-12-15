@@ -1,4 +1,4 @@
-import { ConfigService } from '../../service/config/configservice.js';
+/*import { ConfigService } from '../../service/config/configservice.js';
 import { UserService } from '../../../common/service.js';
 
 export class OrderSimulator extends UserService {
@@ -97,4 +97,4 @@ export class OrderSimulator extends UserService {
     async teardown() {
         console.log('teardown');
     }
-}
+}*/

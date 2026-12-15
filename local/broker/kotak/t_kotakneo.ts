@@ -3,29 +3,29 @@ import { BrokerTradeServiceImpl } from '../common/t_broker_interface.js';
 import { EXCHANGES } from '../../utils/constants.js';
 import { KotakAdapter } from '../clients/kotakadapter.js';
 import { KotakHSISocket } from '../clients/hsisocket.js';
-import type { Order, ExOrder } from '../../utils/types.js';
+import type { Order } from '../../utils/types.js';
 
 export class KotakNeoTradeService extends BrokerTradeServiceImpl {
-    notifier?: any;
+    notifier?: KotakHSISocket;
     scripstore?: any;
     adapter?: KotakAdapter;
 
     constructor(name: string) {
         super(name);
-        this.counter = 10000;
     }
 
-    async init() {
+    async addListener(): Promise<boolean> {
         this.adapter = await KotakAdapter.getInstance() as any as KotakAdapter;
-        this.notifier = await KotakHSISocket.getInstance();
-        this.notifier.addListener('order', (msg: any) => {
-            this.notifyOrder(msg);
+        this.notifier = await KotakHSISocket.getInstance() as any as KotakHSISocket;
+
+        this.notifier.addListener('order', (msg: any, notifier_name: string) => {
+            this.notifyOrder(msg, notifier_name);
         });
         this.scripstore = ConfigService.getServiceByName('SCRIPSTORE');
         return true;
     }
 
-    async placeOrder(order: Order, modify = false) {
+    protected async placeOrder(order: Order, modify = false) {
         const korder = this.toKotakOrder(order);
         const action = modify ? 'modify' : 'order';
         const response = await this.adapter!.post(action, korder);
@@ -73,11 +73,14 @@ export class KotakNeoTradeService extends BrokerTradeServiceImpl {
         return { stat: 'NOT_OK', emsg: response.statusText };
     }
 
-    async orderbook(appid: string, stockCode: string) {
+    async orderbook(appid: string, stockCode: string, cached: boolean = false): Promise<Order[]> {
+        if (cached)
+            return this.fetchOrders(appid, stockCode);
+
         const response = await this.adapter!.get('orderbook');
         if (!response.ok) {
             this.log('error calling orderbook api ' + response.status + ' ' + response.statusText);
-            return { status: 'error', reason: 'error calling orderbook api ' + response.status + ' ' + response.statusText };
+            return [];
         }
 
         const order_json = (await response.json());
@@ -91,9 +94,16 @@ export class KotakNeoTradeService extends BrokerTradeServiceImpl {
             const odr = this.formatOrder(order);
             this.orders.set(odr.orderid!, odr);
             return odr;
-        }).filter((odr: any) => {
-            return odr.stockCode === stockCode;
-        }).sort((a: any, b: any) => a.orderid - b.orderid);
+        }).filter((odr: Order) => {
+            return odr.symbol!.includes(stockCode);
+        }).sort((a: Order, b: Order) => (parseInt(a.orderid!) - parseInt(b.orderid!)));
+    }
+
+    private fetchOrders(appid: string, stockCode: string) {
+        return Array.from(this.orders.values()).filter((order: Order) => {
+            return order.appid === appid
+                && order.symbol.includes(stockCode);
+        });
     }
 
     async positions(appid: string, stockCode: string, cf = true) {
@@ -113,7 +123,7 @@ export class KotakNeoTradeService extends BrokerTradeServiceImpl {
         return [];
     }
 
-    getUpdatedOrder(local: any, live: any): ExOrder {
+    protected getUpdatedOrder(local: any, live: any): Order {
         local.orderid = live.nOrdNo;
         if (live.ordSt === 'complete') {
             local.state = 'COMPLETED';
@@ -126,7 +136,7 @@ export class KotakNeoTradeService extends BrokerTradeServiceImpl {
         return local;
     }
 
-    formatOrder(order: any): ExOrder {
+    protected formatOrder(order: any): Order {
         return {
             orderid: order.nOrdNo,
             pricedAt: order.avgPrc,
@@ -139,10 +149,10 @@ export class KotakNeoTradeService extends BrokerTradeServiceImpl {
             state: order.ordSt === 'open' ? 'OPENED' : order.ordSt === 'complete' ? 'COMPLETED' : order.ordSt.toUpperCase(),
             ordertype: order.prcTp === 'L' ? 'LMT' : 'MKT',
             symbol: this.scripstore.findScripByKey('tradingSymbol', order.tradingSymbol).symbol
-        } as ExOrder
+        } as Order
     }
 
-    findLocalMatch(liveorder: ExOrder): any {
+    protected findLocalMatch(liveorder: Order): any {
         let found = this.orders.get(liveorder.orderid!);
         if (found !== undefined)
             return found;

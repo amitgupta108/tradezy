@@ -14,9 +14,9 @@ export class DataApi extends Generic {
         return config.getExpiries(options?.stockCode, options?.type);
     }
 
-    getHistory(symbol: string, startTime: number, endTime: number) {
+    async getHistory(symbol: string, startTime: number, endTime: number) {
         const klv = ConfigService.getServiceByName('KOTAKLIVEVIEW') as any;
-        return klv.history(symbol, new Date(startTime).toISOString().split('T')[0], new Date(endTime).toISOString().split('T')[0]);
+        return await klv.history(symbol, new Date(startTime).toISOString().split('T')[0], new Date(endTime).toISOString().split('T')[0]);
     }
 
     async getScrips(filters: any) {

@@ -1,12 +1,12 @@
 import { Logger } from './common/logger.js';
 import { Launcher } from './common/launcher.js';
 
-process.on('uncaughtException', (error) => {
+process.on('uncaughtException', (error: any) => {
     Logger.error('FATAL: Uncaught Exception ' + error.stack);
 });
 
-process.on('unhandledRejection', (error) => {
-    Logger.error('Unhandled promise, reason ' + error);
+process.on('unhandledRejection', (error: any) => {
+    Logger.error('Unhandled promise, reason ' + error.stack);
 });
 
 process.on("SIGTERM", () => Launcher.shutdown("SIGTERM"));
@@ -21,7 +21,7 @@ const active = {
 try {
     Launcher.launch(active)
         .then((count: number) => Logger.log('applications launched successfully ' + count))
-        .catch((err: any) => Logger.error('Failed to launch apps ' + err));
+        .catch((err: any) => Logger.error('Failed to launch apps ' + err.stack));
 } catch (e: any) {
     Logger.error("Uncaught Exception " + e.stack);
 }

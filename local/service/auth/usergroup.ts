@@ -24,21 +24,47 @@ export class UserService extends SystemService {
         return true;
     }
 
-    add(profile: Profile) {
-        const providerkey = this.getFeatureProvider(profile.mode, 'view' as TFeature) as TProviderKey;
-        this.groups.get(providerkey)?.push(profile);
+    userProfile(appid: string) {
 
-        return this.modes[profile.mode];
+
     }
 
-    remove(profile: Profile) {
-        const providerkey = this.getFeatureProvider(profile.mode, 'view' as TFeature) as TProviderKey;
-        const profiles = this.groups.get(providerkey);
-        profiles?.splice(profiles.findIndex((p: Profile) => p.appid === profile.appid), 1);
+    add(profile: Profile): TFeature[] {
+        const mode_profiles = this.getModeProfile(profile.mode);
+        for (const [, provkey] of mode_profiles) {
+            this.groups.get(provkey)?.push(profile);
+        }
+        return mode_profiles.map(([feature]) => feature);
+    }
+
+    remove(profile: Profile): TFeature[] {
+        const mode_profiles = this.getModeProfile(profile.mode);
+        for (const [, provkey] of mode_profiles) {
+            const profiles = this.groups.get(provkey);
+            profiles?.splice(profiles.findIndex((p: Profile) => p.appid === profile.appid), 1);
+        }
+
+        return mode_profiles.map(([feature]) => feature);
+    }
+
+    captureDisconnection(profile: Profile) {
+
+    }
+
+    getReceipientProfiles(providerkey: TProviderKey, appid: string): Profile[] {
+        const profiles = this.groups.get(providerkey) || [];
+        const p = profiles.find((p: Profile) => p.appid === appid);
+        return (p) ? [p] : profiles;
     }
 
     getFeatureProvider(mode: TMode, feature: TFeature): TProviderKey | undefined {
         return this.modes[mode][feature] as TProviderKey;
+    }
+
+    getModeProfile(mode: TMode): [TFeature, TProviderKey][] {
+        return Object.entries(this.modes[mode]).filter(([v, k]) => {
+            return !(v === undefined || v === '' || v?.length === 0);
+        }) as [TFeature, TProviderKey][];
     }
 
     getGroupForProvider(providerkey: TProviderKey): Profile[] {

@@ -18,14 +18,15 @@ export abstract class App extends SystemService {
         return ["WEBHTTP", "WEBHTTPS"].includes(this.name) ? webapp : workerapp;
     }
 
-    catchAsync(requestName: string, fn: (...args: any[]) => Promise<any>) {
-        return async (...args: any[]) => {
-            try {
-                return await fn.apply(this, args)
-                    .catch((err: any) => this.error(requestName, err));
-            } catch (err: any) {
-                this.error(requestName, err);
-            }
-        }
+
+    catchAsync(handler: Function, eventName: string) {
+        return (...args: any[]) => {
+            const rv = handler(...args);
+            if (rv instanceof Promise)
+                rv.then((response: any) => this.log(eventName + ' ' + (response?.status ?? response)))
+                    .catch((error: any) => this.error(eventName + ' ' + error.stack));
+            else
+                this.log(eventName + ' ' + rv);
+        };
     };
 }

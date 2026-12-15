@@ -25,7 +25,6 @@ const FIELD_MAP = {
 const keys_kept = new Set(Object.keys(FIELD_MAP));
 const todayStr = new Date().toISOString().split('T')[0];
 const extension = '.ndjson';
-const todaysFile = path.join(WEB_DATA_PATH, `scrips_${todayStr}${extension}`);
 
 const filterfn = (record: any, filters: { [key: string]: any[] }) => {
 	let included = true;
@@ -47,17 +46,14 @@ const formatExpiry = (exchange: string, time: string): string => {
 }
 */
 export class ScripStore extends BrokerService {
-	isLoaded: boolean = false;
 	inMemoryStore: Map<string, Scrip> = new Map();
 	constructor(name: string) {
 		super(name);
 	}
 
 	async init() {
-		this.clearStaleCacheFiles();
-
 		if (!this.initialized) {
-			let p: Promise<string> = (process.env.PTFETCH_SCRIPS === 'Y') ? this.remoteLoad(tp_filters) : this.load(todaysFile, filters);
+			let p: Promise<string> = (process.env.PTFETCH_SCRIPS === 'Y') ? this.remoteLoad(tp_filters) : this.load(filters);
 
 			return p.then((response) => {
 				this.initialized = true;
@@ -77,53 +73,55 @@ export class ScripStore extends BrokerService {
 				for (const s of scrips) {
 					this.inMemoryStore.set(s.scripReferenceKey, s as Scrip);
 				}
-				this.log('scrips remote load, size ' + this.inMemoryStore.size);
-				resolve('success');
+				resolve('scrips remote load, size ' + this.inMemoryStore.size);
 			} catch (error) {
 				reject(error);
 			}
 		});
 	}
 
-	private async load(file: string, filters: { [key: string]: any[] }): Promise<string> {
+	private async load(filters: { [key: string]: any[] }, stockCodes?: string[]): Promise<string> {
 		this.log('Checking for local file cache...');
-		if (fs.existsSync(file))
-			return await this.loadFromFile(file);
-		else
-			return await this.loadFromWeb(filters);
-	}
-
-	private async loadFromFile(file: string): Promise<string> {
-		const jsonfile = fs.createReadStream(file, { encoding: 'utf8' });
-		const rl = readline.createInterface({
-			input: jsonfile,
-			crlfDelay: Infinity // Recognizes both \r\n and \n correctly
-		});
-
-		rl.on('line', (line) => {
-			if (line.trim()) {
-				const s = JSON.parse(line);
-				this.inMemoryStore.set(s.symbol, s as Scrip);
-			}
-		});
-
-		rl.on('close', () => {
-			this.isLoaded = true;
-			this.log(`Loaded ${this.inMemoryStore.size} records directly from cache file.`);
-		});
-		return 'success';
-	}
-
-	private async loadFromWeb(filters: { [key: string]: any[] }): Promise<string> {
 		const promises = [] as any[];
-		for (const s of STOCKCODES) {
-			let todayFileURL = this.getUpdatedUrl(kotakscrips[EXCHANGES[s]]);
-			promises.push(this.processPerExchangeCSV(todayFileURL, filters, this.inMemoryStore));
+
+		const codes = stockCodes && stockCodes.length > 0 ? stockCodes : STOCKCODES;
+		for (const s of codes) {
+			const file = path.join(WEB_DATA_PATH, `${EXCHANGES[s]}_${todayStr}${extension}`);
+			if (!fs.existsSync(file))
+				await this.saveJSONFile(s, filters);
+
+			if (fs.existsSync(file))
+				promises.push(this.loadFromFile(file, filters));
+			else
+				this.log(`file not found ${file}`);
 		}
-		await Promise.all(promises);
-		this.isLoaded = true;
-		this.log(`--- Store Ready. ${this.inMemoryStore.size} records cached in RAM. ---`);
-		return 'success';
+
+		const results = await Promise.all(promises);
+		return 'scrips local load, size ' + this.inMemoryStore.size + (results.length > 0 ? '|' + results.join('|') : '');
+	}
+
+	private async loadFromFile(file: string, filters: { [key: string]: any[] }): Promise<string> {
+		let count = 0;
+		return new Promise((resolve, reject) => {
+			const jsonfile = fs.createReadStream(file, { encoding: 'utf8' });
+			const rl = readline.createInterface({
+				input: jsonfile,
+				crlfDelay: Infinity // Recognizes both \r\n and \n correctly
+			});
+
+			rl.on('line', (line) => {
+				if (line.trim()) {
+					const s = JSON.parse(line);
+					this.inMemoryStore.set(s.symbol, s as Scrip);
+					count++;
+				}
+			});
+
+			rl.on('close', () => {
+				this.log(`Loaded ${count} records directly from cache file ${file}.`);
+				resolve(`${file}: loaded`);
+			});
+		});
 	}
 
 	private getUpdatedUrl(url: string) {
@@ -144,12 +142,16 @@ export class ScripStore extends BrokerService {
 		this.log(`[GC] run successfully complete.`);
 	}
 
-	private async processPerExchangeCSV(fileURL: string, filters: { [key: string]: any[] }, store: any) {
-		const response = await fetch(fileURL);
+	private async saveJSONFile(stockCode: string, filters: { [key: string]: any[] }): Promise<string> {
+		const exchange = EXCHANGES[stockCode];
+		const todaysCSVURL = this.getUpdatedUrl(kotakscrips[exchange]);
+
+		const response = await fetch(todaysCSVURL);
 		if (!response.ok) {
-			throw new Error(`Failed to fetch ${fileURL}: ${response.statusText}`);
+			throw new Error(`Failed to fetch ${todaysCSVURL}: ${response.statusText}`);
 		}
 
+		const todaysJSONFile = path.join(WEB_DATA_PATH, `${exchange}_${todayStr}${extension}`);
 		const nodeStream = Readable.fromWeb(response.body as any);
 		await pipeline(
 			nodeStream,
@@ -173,15 +175,13 @@ export class ScripStore extends BrokerService {
 					let idx = scrip['symbol'].search(/[0-9]/);
 					scrip['expiry'] = idx > 0 ? scrip['symbol'].slice(idx, idx + 7) : 'NOEXPIRY';
 					scrip['provider'] = 'KOTAK';
-
-					if (filterfn(scrip, filters)) {
-						store.set(scrip.symbol, scrip as Scrip);
+					if (filterfn(scrip, filters))
 						yield (JSON.stringify(scrip) + '\n').toString();
-					}
 				}
 			},
-			fs.createWriteStream(todaysFile, { flags: 'a', encoding: 'utf8' })
+			fs.createWriteStream(todaysJSONFile, { flags: 'a', encoding: 'utf8' })
 		);
+		return `${exchange} : file saved`;
 	}
 
 	getAllScrips(): Scrip[] {
@@ -206,7 +206,7 @@ export class ScripStore extends BrokerService {
 
 	getSubsRequest(provider: provider, symbol: string): string {
 		if (['NIFTY', 'VIX'].includes(symbol)) {
-			return symbol === 'NIFTY' ? 'nse_cm|Nifty 50' : symbol === 'VIX' ? 'nse_cm|India VIX' : '';
+			return symbol === 'NIFTY' ? 'nse_cm|Nifty 50' : symbol === 'VIX' ? 'nse_cm|INDIA VIX' : '';
 		}
 		else {
 			const scrip = this.findScripBySymbol(symbol);
@@ -215,6 +215,9 @@ export class ScripStore extends BrokerService {
 	}
 
 	getSymbol(provider: provider, token: string): string | undefined {
+		if (['Nifty 50', 'INDIA VIX'].includes(token))
+			return token.toUpperCase() === 'NIFTY 50' ? 'NIFTY' : token.toUpperCase() === 'INDIA VIX' ? 'VIX' : '';
+
 		const entry = Array.from(this.inMemoryStore.values()).find((s) => s.provider === provider && s.token === token);
 		return entry?.symbol;
 	}

@@ -1,4 +1,5 @@
 import { IncomingMessage, ServerResponse } from 'node:http';
+import { setTimeout } from 'node:timers/promises';
 import { App } from "./app.js";
 import { Socket } from "../common/import.js";
 import { SocketIO } from "../common/import.js";
@@ -6,17 +7,21 @@ import { apiserver } from "../local/apiserver.js";
 import { ConfigService } from "../local/service/config/configservice.js";
 import { streamer } from "../local/stream.js";
 import { DataApi, UserDataApi } from "../local/api/data.js";
-import type { Profile, TMode, TServiceKey } from '../local/utils/types.js';
+import { TradeApi } from "../local/api/trade.js";
+import { AdminApi } from '../local/api/admin.js';
+import type { Profile, TFeature, TMode, TServiceKey } from '../local/utils/types.js';
 import type { AuthService } from '../local/service/auth/authservice.js';
 
 export class WebApp extends App {
+    apiHandler?: (req: IncomingMessage, res: ServerResponse) => void;
     server?: SocketIO;
     dataApi?: DataApi;
-    apiHandler?: (req: IncomingMessage, res: ServerResponse) => void;
+    userdataApi?: UserDataApi;
+    tradeApi?: TradeApi;
+    adminApi?: AdminApi;
     host?: string;
     httpport?: string;
     httpsport?: string;
-    userdataApi?: UserDataApi;
 
     config = {
         autorun: true,
@@ -59,14 +64,16 @@ export class WebApp extends App {
         streamer.init();
         this.dataApi = new DataApi();
         this.userdataApi = new UserDataApi();
+        this.tradeApi = new TradeApi();
+        this.adminApi = new AdminApi();
 
         this.log(`Initialization complete. Run configuration: ${JSON.stringify(this.config)}`);
 
         if (this.config.autorun) {
-            setTimeout(() => {
-                const s = ConfigService.getServiceByName(this.config.provider);
-                s.start(this.config.stockcodes, this.config.optionchain);
-            }, this.config.delay * 1000);
+            await setTimeout(this.config.delay * 1000);
+
+            const s = ConfigService.getServiceByName(this.config.provider);
+            s.start(this.config.stockcodes, this.config.optionchain);
         }
     }
 
@@ -87,23 +94,62 @@ export class WebApp extends App {
         this.registerHandlers(s, appid, mode);
 
         this.registerFeatureHandlers(profile);
+        this.registerExitHandlers(profile);
 
         s.on("error", (err) => {
             this.error(`[Global Error]  Socket ${s.id}:`, err.message);
         });
     }
 
-    registerFeatureHandlers(profile: Profile) {
-        const usergroups = ConfigService.getServiceByName('USERSERVICE');
-        const featuremodes = Object.keys(usergroups.add(profile));
+    private registerDataHandlers(s: Socket) {
+        s.on('historyv2', async (request) => {
+            for (const symbol of request.symbols) {
+                await new Promise(async (resolve) => {
+                    const qA = await this.dataApi!.getHistory(symbol, request.startTime, request.endTime);
+                    this.send(s, 'historyv2', { symbol: symbol, qA: qA });
+                    resolve('success');
+                });
+                await setTimeout(800);
+            }
+        });
 
-        for (const feature of featuremodes) {
-            if (feature === 'view')
-                this.registerViewHandlers(profile);
-        }
+        s.on('expiries', async (stockCode: string) => {
+            this.send(s, 'expiries', await this.dataApi!.getExpiries({ stockCode: stockCode }));
+        });
     }
 
-    registerViewHandlers(profile: Profile) {
+    private registerFeatureHandlers(profile: Profile) {
+        const usergroups = ConfigService.getServiceByName('USERSERVICE');
+        const featuremodes = usergroups.add(profile) as TFeature[];
+
+        if (featuremodes.includes('view'))
+            this.registerViewHandlers(profile);
+
+        if (featuremodes.includes('trade'))
+            this.registerTradeHandlers(profile);
+
+        if (featuremodes.includes('admin'))
+            this.registerAdminHandlers(profile);
+    }
+
+    private registerExitHandlers(profile: Profile) {
+        const s = profile.socket!;
+
+        s.on("exit", (data: any) => {
+            const usergroups = ConfigService.getServiceByName('USERSERVICE');
+            usergroups.remove(profile);
+            s.emit('exit', 'user initiated');
+            s.disconnect();
+        });
+
+        s.on("disconnect", (reason: any) => {
+            this.log("socket disconnected  " + reason);
+            const usergroups = ConfigService.getServiceByName('USERSERVICE');
+            usergroups.captureDisconnection(profile);
+        });
+    }
+
+    private registerViewHandlers(profile: Profile) {
         const s = profile.socket!;
 
         s.on('subscribev2', (symbols: string[]) => {
@@ -115,7 +161,47 @@ export class WebApp extends App {
         });
     }
 
-    registerHandlers(s: Socket, appid: string, mode: TMode) {
+    private registerTradeHandlers(profile: Profile) {
+        const s = profile.socket!;
+
+        s.on('newordersv2', this.catchAsync(async (orders: any) => {
+            this.log('new orders received at apiserver');
+            orders.forEach(async (order: any) => {
+                let response = await this.tradeApi!.order(profile, order);
+                this.log('order state ' + response?.status + ' ' + response?.orderid);
+            });
+        }, 'newordersv2'));
+
+
+        s.on('orderbookv2', async (stockCode: string, cached: boolean = false) => {
+            const orderbook = await this.tradeApi!.orderbook(profile, stockCode, cached);
+            this.send(s, 'orderbook', orderbook);
+        });
+
+        s.on('cancelorder', async (msg: any) => {
+            const response = await this.tradeApi!.cancelOrder(profile, msg.orderid);
+            this.log('update order ' + msg.action + ' ' + response.status + ' ' + (response.emsg ?? response.orderid))
+        });
+    }
+
+    private registerAdminHandlers(profile: Profile) {
+        const s = profile.socket!;
+
+        s.on('authenticate', this.catchAsync((authcode: string) => {
+            const provider = (authcode.length === 6 || authcode === 'tp-kotak-p') ? 'KOTAK' :
+                (authcode.length === 8 || authcode === 'tp-icici-p') ? 'ICICI' : null;
+
+            if (provider) {
+                return this.adminApi!.authenticate(provider, authcode);
+            }
+        }, 'authenticate'));
+    }
+
+    send(s: Socket, type: string, data: any) {
+        s.emit(type, data);
+    }
+
+    private registerHandlers(s: Socket, appid: string, mode: TMode) {
         const profile = ConfigService.getProfile(mode);
 
         if (Object.hasOwn(profile, 'view'))
@@ -138,29 +224,9 @@ export class WebApp extends App {
             this.handleAPIRequest(req, res);
     }
 
-    send(s: Socket, type: string, data: any) {
-        s.emit(type, data);
-    }
-
     async tearDown() {
         this.log("Shutting down .....................");
         await ConfigService.getServiceByName('EVENTSERVICE').triggerImmediate('TEARDOWN');
-    }
-
-    private registerDataHandlers(s: Socket) {
-        s.on('expiries', async (stockCode: string) => {
-            this.send(s, 'expiries', await this.dataApi!.getExpiries({ stockCode: stockCode }));
-        });
-
-        s.on('historyv2', async (request) => {
-            for (const symbol of request.symbols) {
-                const resp = await this.dataApi!.getHistory(symbol, request!.startTime, request!.endTime);
-                if (resp.ok)
-                    this.send(s, 'historyv2', { symbol: symbol, qA: (await resp.json()).data?.candles || [] });
-                else
-                    this.log(`historyv2 failed ${symbol} ${resp.status} ${resp.statusText}`);
-            }
-        });
     }
 
     private registerAuthorizer(s: Socket, mode: string) {

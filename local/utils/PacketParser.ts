@@ -225,8 +225,8 @@ export class PacketParser {
         offset += 1;
         //const multiplier = packet.readUInt32LE(offset);
 
-        if (lastUpdateTime < 0)
-            lastUpdateTime = 0;
+        //if (lastUpdateTime < 0)
+        //    lastUpdateTime = 0;
 
         const rowCounts = level === 4 ? [1, 1] : [buyCount, sellCount];
         const buy: any[] = [], sell: any[] = [];
@@ -234,7 +234,7 @@ export class PacketParser {
         for (let index = 0; index < rowCounts[0] + rowCounts[1] && offset + 16 <= packet.length; index += 1) {
             const row = {
                 quantity: int64(packet, offset),
-                price: packet.readInt32LE(offset + 8) / divider,
+                price: (packet.readInt32LE(offset + 8) === 0 ? lastPrice : packet.readInt32LE(offset + 8)) / divider,
                 orders: packet.readInt32LE(offset + 12)
             };
 

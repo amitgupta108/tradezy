@@ -55,9 +55,9 @@ export abstract class TPAdapter extends Generic {
     async init() {
         this.name = `${this.name}-${(this.constructor as any).instCount}`;
         this.es = ConfigService.getServiceByName('EVENTSERVICE') as EventService;
-        this.log('Outer this:', this.constructor.name);
+        //this.log('Outer this:', this.constructor.name);
         this.es?.addListener(`${this.provider}_auth`, async (authData: AuthData) => {
-            this.log('Inner this:', this.constructor.name);
+            //this.log('Inner this:', this.constructor.name);
             if (!this.isConnected && !this.isConnecting)
                 await this.onAuthData(authData as AuthData);
         });

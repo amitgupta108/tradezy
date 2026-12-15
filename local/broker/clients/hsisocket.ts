@@ -44,7 +44,7 @@ export class KotakHSISocket extends TPSocket {
         const data = event.data;
         const message = JSON.parse(data.toString());
         if (message.type !== 'cn')
-            this.eventer.emit(message.type, this.name, message.data);
+            this.eventer.emit(message.type, message.data, this.name);
         else if (message.msg === 'connected')
             this.startHeartbeat();
     }
