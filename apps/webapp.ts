@@ -90,8 +90,8 @@ export class WebApp extends App {
         }
         profile.socket = s;
         this.registerDataHandlers(s);
-        streamer.addToUserMap(appid, { socket: s, mode: mode });
-        this.registerHandlers(s, appid, mode);
+        //streamer.addToUserMap(appid, { socket: s, mode: mode });
+        //this.registerHandlers(s, appid, mode);
 
         this.registerFeatureHandlers(profile);
         this.registerExitHandlers(profile);
@@ -102,6 +102,17 @@ export class WebApp extends App {
     }
 
     private registerDataHandlers(s: Socket) {
+        s.on('history', async (request) => {
+            this.log("history request " + request.symbols.length);
+            let response = '';
+            for (const symbol of request.symbols) {
+                const history = await this.dataApi!.getHistoricalData(symbol, request.startTime, request.endTime);
+                s.emit('history', { symbol: symbol, qA: history });
+                response += `${symbol} ${history?.length} `;
+            }
+            return response;
+        });
+
         s.on('historyv2', async (request) => {
             for (const symbol of request.symbols) {
                 await new Promise(async (resolve) => {
@@ -121,6 +132,9 @@ export class WebApp extends App {
     private registerFeatureHandlers(profile: Profile) {
         const usergroups = ConfigService.getServiceByName('USERSERVICE');
         const featuremodes = usergroups.add(profile) as TFeature[];
+
+        if (featuremodes.includes('replay'))
+            this.registerReplayHandlers(profile);
 
         if (featuremodes.includes('view'))
             this.registerViewHandlers(profile);
@@ -149,6 +163,23 @@ export class WebApp extends App {
         });
     }
 
+    private registerReplayHandlers(profile: Profile) {
+        const s = profile.socket!;
+
+        s.on('session', (startTime: number, speed: number) => {
+            this.userdataApi!.session(profile, startTime, speed);
+        });
+
+        s.on('subscribev2', (symbols: string[]) => {
+            this.userdataApi!.subscribe(profile, symbols);
+        });
+
+        s.on('unsubscribev2', (symbols: string[]) => {
+            this.userdataApi!.unsubscribe(profile, symbols);
+        });
+
+    }
+
     private registerViewHandlers(profile: Profile) {
         const s = profile.socket!;
 
@@ -173,9 +204,14 @@ export class WebApp extends App {
         }, 'newordersv2'));
 
 
-        s.on('orderbookv2', async (stockCode: string, cached: boolean = false) => {
+        s.on('orderbook', async (stockCode: string, cached: boolean = false) => {
             const orderbook = await this.tradeApi!.orderbook(profile, stockCode, cached);
             this.send(s, 'orderbook', orderbook);
+        });
+
+        s.on('positions', async (stockCode: string, cf: boolean = true) => {
+            const positions = await this.tradeApi!.positions(profile, stockCode, cf);
+            this.send(s, 'positions', positions);
         });
 
         s.on('cancelorder', async (msg: any) => {

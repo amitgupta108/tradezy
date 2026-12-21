@@ -1,5 +1,7 @@
 import { EventEmitter } from "events";
-import type { MessageObject } from "../service/simulation/historysim.js";
+import { ConfigService } from "../service/config/configservice.js";
+import type { TProviderKey, TServiceKey } from "./types.js";
+
 
 export class NetworkProxy extends EventEmitter {
     readyState: number = 0;
@@ -12,9 +14,13 @@ export class NetworkProxy extends EventEmitter {
         this.requestor = requestor;
     }
 
-    send(json: string) {
-        const msg = JSON.parse(json);
-        this.emit(msg.type as string, msg.data, msg.appid)
+    connect(serviceKey: TServiceKey) {
+        const simulator = ConfigService.getServiceByName(serviceKey);
+        return simulator.connect(this);
+    }
+
+    send(event: string, ...args: any[]) {
+        this.emit(event, ...args);
     }
 
     close() {

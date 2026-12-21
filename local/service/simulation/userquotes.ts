@@ -1,43 +1,60 @@
 import { Generic } from '../../../common/generic.js';
 import { NetworkProxy } from '../../utils/networkproxy.js';
 import { BreezeAdapter } from '../../broker/clients/breezeadapter.js';
+import { UserClock } from './userclock.js';
 import type { MessageObject } from './historysim.js';
 import type { Quote } from '../../utils/types.js';
 
 export class UserQuotes extends Generic {
     appid: string;
     symbols: string[] = [];
-    startTime: number = 0;
-    currentTime: number = 0;
-    qCollection?: Map<string, { currentIdx: number, quotes: Quote[] }>
-    next = (event: string, value: any) => {
-        this.processEvent(event, value);
-    }
-    adapter: BreezeAdapter;
+    qCollection? = new Map<string, { currentIdx: number, quotes: Quote[] }>();
+    adapter?: BreezeAdapter;
     client: NetworkProxy;
-    constructor(appid: string, client: NetworkProxy, adapter: any) {
+    clock?: UserClock;
+
+    constructor(appid: string, client: NetworkProxy) {
         super('USERQUOTES_' + appid);
         this.appid = appid;
-        this.adapter = adapter;
         this.client = client;
-        this.qCollection = new Map<string, { currentIdx: number, quotes: Quote[] }>();
-        this.client.addListener('subscription', (msg: MessageObject) => {
-            this.subscribe(msg.symbols!, msg.action!);
+        this.setupListeners();
+    }
+
+    async init(startTime: number) {
+        this.adapter = await BreezeAdapter.getInstance() as any as BreezeAdapter;
+        this.clock = new UserClock(startTime);
+        this.clock.es.addListener('tick', (time: number) => {
+            this.processTick(time);
         });
     }
 
-    init(startMsg: MessageObject) {
-        this.startTime = startMsg.simStartTime!;
-        this.currentTime = this.startTime;
-        this.symbols = startMsg.symbols!;
-        this.subscribe(this.symbols, 'subs');
+    setupListeners() {
+        this.client.addListener('subscription', (msg: MessageObject) => {
+            if (msg.appid === this.appid)
+                this.subscribe(msg.symbols!, msg.action!);
+        });
+
+        this.client.addListener('speed', (msg: MessageObject) => {
+            if (msg.appid === this.appid)
+                this.changeSpeed(msg);
+        });
+    }
+
+    changeSpeed(msg: MessageObject): void {
+        this.clock!.changeSpeed(msg.speed!);
     }
 
     subscribe(symbols: string[], action: string) {
-        if (action === 'subs')
+        if (action === 'subs') {
             this.addRequests(symbols);
-        else
+        } else {
             this.removeRequests(symbols);
+        }
+
+        if (this.symbols.length > 0)
+            this.clock?.start()
+        else
+            this.clock?.stop()
     }
 
     addRequests(symbols: string[]) {
@@ -49,19 +66,23 @@ export class UserQuotes extends Generic {
         }
     }
 
-    getRequests(): string[] {
-        return this.symbols;
-    }
-
     removeRequests(symbols: string[]): void {
         this.symbols = this.symbols?.filter(s => !symbols.includes(s));
+    }
+
+    private processTick(time: number) {
+        for (const symbol of this.symbols) {
+            const q = this.q(symbol, time);
+            if (q !== undefined)
+                this.client.send('quote', q, this.appid);
+        }
     }
 
     private q(symbol: string, time: number): Quote | undefined {
         const reloadthreshold = 80;
         const qs = this.qCollection!.get(symbol);
         if (qs!.quotes.length - qs!.currentIdx < reloadthreshold)
-            this.loadQuotes(symbol, this.currentTime);
+            this.loadQuotes(symbol, time);
 
         for (let i = qs!.currentIdx; i < qs!.quotes.length; i++) {
             if (qs!.quotes[i].ltt === time) {
@@ -74,7 +95,7 @@ export class UserQuotes extends Generic {
 
     private async loadQuotes(symbol: string, time: number): Promise<void> {
         try {
-            const response = await this.adapter.getHistory(symbol, time, this.nextTime(time), '1second');
+            const response = await this.adapter!.getHistory(symbol, time, this.nextTime(time), '1second');
             if (response.Error === null)
                 this.processResults(symbol, response.Success as any[]);
             else
@@ -100,17 +121,6 @@ export class UserQuotes extends Generic {
             return currentTime += (17 * 60 + 35) * 60 * 1000;
         else
             return currentTime += ((2 * 24 * 60) + (17 * 60 + 35)) * 60 * 1000;
-    }
-
-    private processEvent(event: string, value: any) {
-        if (event === 'tick') {
-            for (const symbol of this.symbols) {
-                let q = this.q(symbol, this.currentTime);
-                if (q !== undefined)
-                    this.client?.send(JSON.stringify({ type: 'quote', data: q, appid: this.appid }));
-            }
-            this.currentTime += 1000;
-        }
     }
 
     // Example input: "2026-11-21 08:38:15"

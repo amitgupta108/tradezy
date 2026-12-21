@@ -8,9 +8,14 @@ export class TradeApi extends Generic {
         super('TRADEAPI');
     }
 
-    async order(profile: Profile, order: Order) {
+    async order(profile: Profile, order: any) {
         const tradeservice = ConfigService.getActiveServiceByMode('trade', profile.mode) as BrokerTradeServiceImpl;
-        return tradeservice.order(profile.appid, order);
+        return tradeservice.order(profile.appid, order as Order);
+    }
+
+    async positions(profile: Profile, stockCode: string, cf: boolean = false) {
+        const tradeservice = ConfigService.getActiveServiceByMode('trade', profile.mode) as BrokerTradeServiceImpl;
+        return tradeservice.positions(profile.appid, stockCode, cf);
     }
 
     async orderbook(profile: Profile, stockCode: string, cached: boolean = false) {

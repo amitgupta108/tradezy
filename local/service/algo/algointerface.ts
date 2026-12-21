@@ -1,73 +1,54 @@
+import { EventEmitter } from "node:events";
 import { UserService } from "../../../common/service.js";
+import { KotakHSISocket } from "../../broker/clients/hsisocket.js";
+import { KMDClient } from "../../broker/clients/kmdsocket.js";
+import type { Order, Quote } from "../../utils/types.js";
 import { ConfigService } from "../config/configservice.js";
-import { EventService } from "../system/eventservice.js";
-
-type MessageTypes = 'init' | 'connect' | 'disconnect' | 'addlistener' | 'removelistener';
-type ListenerType = 'order' | 'quote' | 'pnl';
-type DataType = {
-    key: string;
-    value: any;
-}
-
-interface TMessage {
-    type: MessageTypes;
-    data: DataType[];
-}
+import type { BrokerTradeServiceImpl } from "../../broker/common/t_broker_interface.js";
+import type { EventService } from "../system/eventservice.js";
 
 export class AlgoInterface extends UserService {
-    es: EventService | null = null;
-    algos: Map<string, AlgoInstance> | null = null;
-    algonames: string[];
+    es?: EventService;
+    tradeservice?: BrokerTradeServiceImpl;
+    ordersgateway?: KotakHSISocket;
+    quotesgateway?: KMDClient;
+    eventer?: EventEmitter = new EventEmitter();
 
     constructor(name: string) {
         super(name);
-        this.algonames = ['ORDERSL'];
     }
 
     async init() {
-        if (!this.initialized) {
-            this.es = ConfigService.getServiceByName('EVENTSERVICE');
-            this.es?.addListener('algo_connect', (name: string, port: MessagePort) => {
-                this.handleConnection(name, port);
-            });
-            this.initialized = true;
-        }
-        return { status: 'already initialized' }
+        this.tradeservice = ConfigService.getServiceByName('TPTRADESIMULATOR') as BrokerTradeServiceImpl;
+        this.es = ConfigService.getServiceByName('EVENTSERVICE') as EventService;
+        this.es.addListener('tp_order', (order: Order, notifier: string) => {
+            this.eventer?.emit('order', order, notifier);
+        });
+        /*
+        this.ordersgateway = await KotakHSISocket.getInstance() as unknown as KotakHSISocket;
+        this.ordersgateway.addListener('order', (order: any, notifier: string) => {
+            this.eventer!.emit('order', order, notifier);
+        });
+        */
+        this.quotesgateway = await KMDClient.getInstance() as unknown as KMDClient;
+        this.quotesgateway.addListener('OPT', (quote: Quote) => {
+            this.eventer!.emit('OPT', quote);
+        });
+        this.quotesgateway.addListener('IDX', (quote: Quote) => {
+        });
+        this.quotesgateway.addListener('FUT', (quote: Quote) => {
+        });
+
+        this.setupListeners();
     }
 
-    async handleConnection(name: string, port: MessagePort) {
-        if (this.algonames.includes(name)) {
-            port.addEventListener('message', (msg: any) => {
-                if (msg.data === 'Y') {
-                    const algo = new AlgoInstance(name, port);
-                    algo.init();
-                    this.algos?.set(name, algo);
-                }
-            });
-            port.postMessage({ type: 'init', data: {} });
-        }
+    setupListeners() {
+        this.eventer?.addListener("new_order", (order: Order) => {
+            this.tradeservice?.order(order.sub!.appid!, order);
+        })
     }
 
     async tearDown(): Promise<boolean> {
         return true;
-    }
-}
-
-export class AlgoInstance {
-    name: string;
-    port: MessagePort;
-    state: string = 'disconnected';
-
-    constructor(name: string, port: MessagePort) {
-        this.name = name;
-        this.port = port;
-    }
-
-    async init() {
-        this.state = 'initialized';
-    }
-
-    async handleMessage(message: any) {
-
     }
 }

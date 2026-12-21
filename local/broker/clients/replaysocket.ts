@@ -1,9 +1,11 @@
-import { TPSocket } from "./adapter.js";
+import { QuoteStreamingSocket } from "./adapter.js";
 import type { AuthData, Quote } from "../../utils/types.js";
 import { NetworkProxy } from "../../utils/networkproxy.js";
 import { ConfigService } from "../../service/config/configservice.js";
 
-export class ReplaySocket extends TPSocket {
+export class ReplaySocket extends QuoteStreamingSocket {
+    requestedSymbols: Map<string, string> = new Map();
+    appid?: string;
     constructor() {
         super('REPLAYSOCKET', 'TPAPP');
     }
@@ -11,26 +13,38 @@ export class ReplaySocket extends TPSocket {
     async onAuthData(authData: AuthData) {
         this.authData = authData;
         this.ws = new NetworkProxy(this.name);
-        const simulator = ConfigService.getServiceByName('HISTORYSIMULATOR');
-        simulator.connect(this.ws);
-
-        this.ws.on('quote', (data: Quote, appid: string) => {
-            this.handleMessage(data, appid);
-        });
-
-        this.isConnected = true;
-        return this.isConnected;
+        this.isConnected = this.ws.connect('HISTORYSIMULATOR');
+        this.log(`status: [${this.provider}-${this.isConnected}]`);
+        return Promise.resolve(this.isConnected);
     }
 
-    subscribe(symbols: string[], action: string, ...args: any[]) {
-        if (action === 'start')
-            this.ws?.send(JSON.stringify({ type: 'session', data: { appid: args[0], action: action, symbols: symbols, simStartTime: args[1], speed: args[2] } }));
-        if (action === 'subs' || action === 'unsub')
-            this.ws?.send(JSON.stringify({ type: 'subscription', data: { appid: args[0], action: action, symbols: symbols } }));
+    async init(): Promise<void> {
+        super.init();
+        this.ws?.addListener('open', (isConnected: boolean) => {
+            this.isConnected = isConnected;
+            this.onOpen();
+        });
+
+        this.ws?.addListener('quote', (data: Quote, appid: string) => {
+            this.handleMessage(data, appid);
+        });
+    }
+
+    session(appid: string, startTime: number, speed: number) {
+        this.appid = appid;
+        this.ws?.send('session', { appid: appid, action: 'setup', simStartTime: startTime, speed: speed });
+    }
+
+    subscribe(symbols: string[], type: string, action: string, ...args: any[]) {
+        this.ws?.send('subscription', { appid: this.appid!, action: action, symbols: symbols });
     }
 
     onOpen(): void {
+        this.log('Replay socket connected');
+    }
 
+    getSubsRequest(symbol: string): string | undefined {
+        return symbol;
     }
 
     onClose(event: any) {
@@ -38,6 +52,7 @@ export class ReplaySocket extends TPSocket {
     }
 
     handleMessage(q: Quote, appid: string): void {
-        this.eventer.emit('quote', q, appid);
+        const type = q.symbol.endsWith('FUT') ? 'FUT' : (q.symbol.endsWith('CE') || q.symbol.endsWith('PE')) ? 'OPT' : 'IDX';
+        this.eventer.emit(type, q, appid);
     }
 }

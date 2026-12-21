@@ -1,9 +1,9 @@
 import { BreezeConnect } from 'breezeconnect';
-import { TPAdapter } from './adapter.js';
+import { QuoteStreamingSocket } from './adapter.js';
 import type { AuthData, Quote } from '../../utils/types.js';
 import { toScrip } from '../../utils/constants.js';
 
-export class BreezeAdapter extends TPAdapter {
+export class BreezeAdapter extends QuoteStreamingSocket {
     breeze: BreezeConnect;
 
     constructor() {
@@ -26,14 +26,16 @@ export class BreezeAdapter extends TPAdapter {
             return;
         }
         this.isConnecting = true;
-        this.breeze.generateSession(process.env.breeze_secret as string, this.authData?.sid as string)
+        return this.breeze.generateSession(process.env.breeze_secret as string, this.authData?.sid as string)
             .then((resp: any) => {
                 this.isConnected = true;
                 this.isConnecting = false;
                 this.log('breeze session started ');
 
                 //this.breeze.wsConnect();
-                this.breeze.onTicks = this.handleTicks.bind(this);
+                this.breeze.onTicks = this.handleMessage.bind(this);
+
+                return this.isConnected;
             }).catch((error: any) => {
                 this.error('breeze connection error ' + error);
             });
@@ -57,7 +59,7 @@ export class BreezeAdapter extends TPAdapter {
         }
     }
 
-    handleTicks(q: any) {
+    handleMessage(q: any) {
         if (q?.stock_code?.includes('VIX'))
             this.eventer.emit('vix', q);
         else
@@ -92,5 +94,17 @@ export class BreezeAdapter extends TPAdapter {
             return new Date((expiry.concat(', 05:30'))).toISOString();
         else
             return expiry.slice(0, 2).concat('-').concat(expiry.slice(2, 3)).concat(expiry.slice(3, 5).toLowerCase()).concat('-20').concat(expiry.slice(5));
+    }
+
+    getSubsRequest(symbol: string): string | undefined {
+        return symbol;
+    }
+
+    protected onClose(event: any): void {
+        throw new Error('Method not implemented.');
+    }
+
+    protected onOpen(): void {
+        throw new Error('Method not implemented.');
     }
 }

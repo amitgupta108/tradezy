@@ -1,3 +1,4 @@
+import type { TStrategyName, TStrategyState, TStrategyType } from '../service/algo/types.js';
 import { STOCKCODES, tp_services, modes, providers } from '../utils/constants.js';
 
 export const services = { ...tp_services } as const;
@@ -93,27 +94,41 @@ export type PRODUCT = 'NRML' | 'MIS' | 'CNC';
 export type ACTION = 'B' | 'S';
 export type ORDERSTATE = 'NEW' | 'SUBMITTED' | 'FAILED' | 'AWAITED' | 'OPENED' | 'COMPLETED' | 'CANCELLED' | 'REJECTED';
 export type ORDERMODE = 'LIVE' | 'SIM';
-export type SOURCE = 'WEB' | 'API' | 'ALGO';
+export type SOURCE = 'WEB' | 'API' | 'ALGO' | 'UNKNOWN';
 export type ORDERACTION = 'CREATE' | 'MODIFY' | 'DELETE';
 export type VIEWMODE = 'HISTORY' | 'REPLAY' | 'LIVE_5';
 
-export interface Order {
-    appid?: string;
-    orderid?: string;
-    localid?: string;
-    lmt_price?: number;
-    trg_price?: number;
-    product: PRODUCT;
+
+export type Order = {
+    symbol: string;
     action: ACTION;
     quantity: number;
-    state: ORDERSTATE;
     ordertype: ORDERTYPE;
-    symbol: string;
+    state: ORDERSTATE;
+    s_enabled?: boolean;
+    sub?: {
+        appid?: string;
+        stockCode?: string;
+        product?: string;
+        lmt_price?: number;
+        trg_price?: number;
+        isModify?: boolean;
+        localid?: string;
+        orderid?: string;
+        submit_t?: number;
+    },
+    exec?: {
+        filled_q?: number;
+        pricedAt?: number;
+        exec_t?: number;
+    }
+    strg?: StrategyData;
+}
+
+export interface StrategyData {
     source: SOURCE;
-    isModify: boolean;
-    submit_t?: number;
-    autosl: boolean
-    exec_t: number;
-    filled_q: number;
-    pricedAt: number;
+    type: TStrategyType;
+    name?: TStrategyName;
+    state: TStrategyState;
+    instance: string;
 }

@@ -204,13 +204,14 @@ export class ScripStore extends BrokerService {
 		return Array.from(this.inMemoryStore.values()).filter((r) => filterfn(r, filters));
 	}
 
-	getSubsRequest(provider: provider, symbol: string): string {
+	getSubsRequest(provider: provider, symbol: string): string | undefined {
 		if (['NIFTY', 'VIX'].includes(symbol)) {
 			return symbol === 'NIFTY' ? 'nse_cm|Nifty 50' : symbol === 'VIX' ? 'nse_cm|INDIA VIX' : '';
 		}
 		else {
 			const scrip = this.findScripBySymbol(symbol);
-			return scrip!.exchange + '|' + scrip!.token;
+			if (scrip)
+				return scrip!.exchange + '|' + scrip!.token;
 		}
 	}
 

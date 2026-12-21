@@ -16,6 +16,12 @@ export class ResponseManager extends InfraService {
         return true;
     }
 
+    emit(appid: string, msg: any) {
+        const profile = this.usermanager?.userProfile(appid) as Profile;
+        if (profile?.socket?.connected)
+            profile.socket.emit(msg.type, msg)
+    }
+
     groupEmit(providerkey: TProviderKey, msg: any): void {
         const profiles = this.usermanager?.getGroupForProvider(providerkey) as Profile[];
         for (const profile of profiles) {
@@ -25,7 +31,7 @@ export class ResponseManager extends InfraService {
     }
 
     emitOrder(providerkey: TProviderKey, order: Order) {
-        const profiles = this.usermanager?.getReceipientProfiles(providerkey, order.appid!) as Profile[];
+        const profiles = this.usermanager?.getReceipientProfiles(providerkey, order.sub!.appid!) as Profile[];
         for (const profile of profiles) {
             if (profile.socket.connected)
                 profile.socket.emit('order', order)

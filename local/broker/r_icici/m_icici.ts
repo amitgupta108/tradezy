@@ -3,7 +3,7 @@ import { BreezeAdapter } from '../clients/breezeadapter.js';
 import { toScrip } from '../../utils/constants.js';
 
 export class ICICIMarketData extends BrokerMarketDataImpl {
-    private adapter?: BreezeAdapter;
+    adapter!: BreezeAdapter;
 
     constructor(name: string) {
         super(name);

@@ -1,5 +1,5 @@
 import { EventEmitter } from "node:events";
-import type { AuthData, provider } from '../../utils/types.js'
+import type { AuthData, provider, Quote } from '../../utils/types.js'
 import { WebSocket } from "ws";
 import { ConfigService } from "../../service/config/configservice.js";
 import type { NetworkProxy } from "../../utils/networkproxy.js";
@@ -63,7 +63,7 @@ export abstract class TPAdapter extends Generic {
         });
 
         const authservice = ConfigService.getServiceByName('AUTHSERVICE') as AuthService;
-        const authData = await authservice.authdata(this.provider);
+        const authData = await authservice.authData(this.provider);
         if (!this.isConnected && !this.isConnecting)
             await this.onAuthData(authData!);
     }
@@ -78,7 +78,6 @@ export abstract class TPSocket extends TPAdapter {
     protected abstract onClose(event: any): void;
     protected abstract handleMessage(data: any, ...args: any[]): void;
     abstract subscribe(symbols: string[], action: string, ...args: any[]): void;
-
 
     autoReconnect: boolean = true;
     maxRetries: number = 5;
@@ -225,5 +224,103 @@ export abstract class TPSocket extends TPAdapter {
             clearInterval(this.heartbeatTimer);
             this.heartbeatTimer = null;
         }
+    }
+}
+
+import { FUT_EXPIRIES, OPT_EXPIRIES, STRIKE_SIZE } from '../../utils/constants.js';
+import { once } from 'node:events';
+
+export abstract class QuoteStreamingSocket extends TPSocket {
+    requestedSymbols: Map<string, string> = new Map();
+    ocSubsAwaited: Array<{ sc: string, ul: string, ex?: string }> = [];
+
+    abstract getSubsRequest(symbol: string): string | undefined;
+
+    constructor(name: string, provider: provider) {
+        super(name, provider);
+    }
+
+    subsAction(appid: string, symbols: string[], action: string) {
+        const resolved: string[] = [];
+        for (const symbol of symbols) {
+            const [stockCode, name, expiry] = symbol.split('#');
+            const ulSymbol = this.getUnderlying(stockCode);
+            if (name === 'optionchain')
+                this.awaitOCOnUL(stockCode, ulSymbol, expiry);
+            else
+                resolved.push(ulSymbol);
+        }
+        this.tokenizeNSubscribe(resolved, action);
+    }
+
+    protected tokenizeNSubscribe(symbols: string[], action: string, filterSubs: boolean = true): void {
+        const lite: string[] = []; const full: string[] = []; const idx: string[] = [];
+        for (const symbol of symbols) {
+            if (filterSubs && this.requestedSymbols.has(symbol))
+                continue;
+
+            const token = this.getSubsRequest(symbol);
+            if (token) {
+                this.requestedSymbols.set(symbol, token);
+                symbol.endsWith('FUT') ? lite.push(token) : (symbol.endsWith('CE') || symbol.endsWith('PE')) ? full.push(token) : idx.push(token);
+            }
+        }
+        if (this.isConnected) {
+            this.subscribe(lite, 'Scrips', action, true);
+            this.subscribe(idx, 'Indices', action, false);
+            this.subscribe(full, 'Scrips', action, false);
+        } else {
+            this.log('Not connected to ' + this.name + ', requests recorded');
+        }
+    }
+
+    protected getUnderlying(stockCode: string): string {
+        return stockCode === 'CRUDEOIL' ? stockCode + FUT_EXPIRIES[stockCode]['FIRST'] + 'FUT' : stockCode;
+    }
+
+    protected reviewStrikes() {
+        Array.from(this.requestedSymbols.entries()).filter(([symbol, token]) => {
+            return symbol.includes('#optionchain');
+        }).map(([symbol, expiry]) => {
+            this.awaitOCOnUL(symbol.split('#')[0], this.getUnderlying(symbol.split('#')[0]), expiry);
+        });
+    }
+
+    protected awaitOCOnUL(stockCode: string, ulSymbol: string, expiry: string) {
+        this.requestedSymbols.set(stockCode + '#optionchain', expiry || OPT_EXPIRIES[stockCode]['FIRST']);
+        if (this.ocSubsAwaited.find((p: any) => p.sc === stockCode && p.ex === expiry))
+            return;
+
+        this.ocSubsAwaited.push({ sc: stockCode, ul: ulSymbol, ex: expiry });
+        const event = ulSymbol.endsWith("FUT") ? "FUT" : "IDX";
+
+        try {
+            once(this.eventer, event, { signal: AbortSignal.timeout(300000) })
+                .then((args: any[]) => {
+                    const q = args[0] as Quote;
+                    const idx = this.ocSubsAwaited.findIndex((p) => p.ul === ulSymbol);
+                    if (idx !== -1) {
+                        const strikes = this.strikes(stockCode, expiry || OPT_EXPIRIES[stockCode]['FIRST'], q.ltp);
+                        this.tokenizeNSubscribe(strikes, 'subscribe');
+                        this.ocSubsAwaited.splice(idx, 1);
+                    }
+                });
+        } catch (error: any) {
+            if (error?.name !== 'AbortError')
+                throw error;
+        }
+    }
+
+    private strikes(stockCode: string, expiry: string, price: number = 0): string[] {
+        const count = 10;
+        const sz = STRIKE_SIZE[stockCode];
+        const atmIdx = Math.round(price / sz);
+        var strikes = new Array(count * 2);
+
+        for (var j = 0; j < count; j++) {
+            strikes[j] = stockCode + expiry + String((atmIdx - j) * sz) + 'PE';
+            strikes[j + count] = stockCode + expiry + String((atmIdx + j) * sz) + 'CE';
+        }
+        return strikes;
     }
 }

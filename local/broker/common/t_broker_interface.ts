@@ -15,6 +15,7 @@ export abstract class BrokerTradeServiceImpl extends BrokerImpl {
     protected abstract formatOrder(order: any): Order | undefined;
     protected abstract findLocalMatch(remote: any): Order | undefined;
     abstract orderbook(appid: string, stockCode: string, cached?: boolean): Promise<Order[]> | Order[];
+    abstract positions(appid: string, stockCode: string, cf: boolean): Promise<Order[]>;
 
     constructor(name: string) {
         super(name);
@@ -33,10 +34,10 @@ export abstract class BrokerTradeServiceImpl extends BrokerImpl {
 
     async order(appid: string, order: Order) {
         let response: any;
-        if (order.isModify === false) {
-            response = this.newOrder(appid, order);
-        } else {
+        if (order.sub?.isModify === true) {
             response = this.modifyOrder(appid, order);
+        } else {
+            response = this.newOrder(appid, order);
         }
         return response;
     }
@@ -62,15 +63,15 @@ export abstract class BrokerTradeServiceImpl extends BrokerImpl {
     }
 
     private newOrder(appid: string, order: Order): Promise<Order> {
-        order.localid = (this.localid++).toString();
-        order.appid = appid;
-        this.orders.set(order.localid, order);
+        order.sub!.localid = (this.localid++).toString();
+        order.sub!.appid = appid;
+        this.orders.set(order.sub!.localid!, order);
 
         return this.placeOrder(order, false);
     }
 
     private modifyOrder(appid: string, order: Order): Promise<Order> | undefined {
-        const openorder = this.orders.get(order.orderid!);
+        const openorder = this.orders.get(order.sub!.orderid!);
         if (openorder !== undefined && ['OPENED', 'SUBMITTED'].includes(openorder.state!))
             return this.placeOrder(order, true);
     }
@@ -82,25 +83,9 @@ export abstract class BrokerTradeServiceImpl extends BrokerImpl {
         if (local !== undefined)
             local = this.getUpdatedOrder(local, formattedlive);
         else {
-            this.orders.set(formattedlive.orderid!, formattedlive);
+            this.orders.set(formattedlive.sub!.orderid!, formattedlive);
             local = formattedlive;
         }
         return local;
-    }
-
-    async placeStopLossOrder(order: Order) {
-        const neworder = structuredClone(order);
-        const trg_delta = 3;
-        const lmt_delta = 1;
-
-        neworder.autosl = false;
-        neworder.ordertype = 'SL-LMT';
-        neworder.trg_price = neworder.pricedAt + trg_delta;
-        neworder.lmt_price = neworder.pricedAt + trg_delta + lmt_delta;
-        neworder.action = neworder.action === 'B' ? 'S' : 'B';
-        neworder.quantity = order.filled_q;
-        neworder.state = 'NEW';
-
-        return this.order(order.appid!, neworder);
     }
 }

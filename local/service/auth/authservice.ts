@@ -52,7 +52,7 @@ export class AuthService extends SystemService {
             return await this.connectors[provider].authenticate(authcode);
     }
 
-    async authdata(provider: string) {
+    async authData(provider: string) {
         return await Connector.authkeys(provider, undefined);
     }
 

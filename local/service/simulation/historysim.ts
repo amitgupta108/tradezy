@@ -1,8 +1,6 @@
 import { UserService } from "../../../common/service.js";
-import { IntervalClock } from "./interval.js";
-import { UserQuotes } from "./userquotes.js";
 import { NetworkProxy } from "../../utils/networkproxy.js";
-import { BreezeAdapter } from "../../broker/clients/breezeadapter.js";
+import { UserQuotes } from "./userquotes.js";
 
 export interface MessageObject {
     appid: string;
@@ -14,8 +12,7 @@ export interface MessageObject {
 
 export class HistorySimulator extends UserService {
 
-    qStore: Map<string, UserQuotes> = new Map();
-    historyadapter?: BreezeAdapter;
+    qStore: Map<string, WeakRef<UserQuotes>> = new Map();
     clients: Map<string, NetworkProxy> = new Map();
 
     constructor(name: string) {
@@ -23,67 +20,43 @@ export class HistorySimulator extends UserService {
     }
 
     async init(): Promise<{ status: string }> {
-        this.historyadapter = await BreezeAdapter.getInstance() as any as BreezeAdapter;
         this.initialized = true;
         return { status: 'success' };
     }
 
-    connect(proxy: NetworkProxy) {
+    connect(proxy: NetworkProxy): boolean {
         proxy.responder = this.name;
         proxy.readyState = 1;
         this.clients.set(proxy.requestor, proxy);
-        this.setupListeners(proxy);
-    }
 
-    setupListeners(client: NetworkProxy) {
-        client.addListener('session', (msg: MessageObject) => {
-            this.startSession(client, msg)
+        proxy.send('open', true);
+        proxy.addListener('session', (msg: MessageObject) => {
+            this.setup(proxy, msg)
         });
 
-        client.addListener('speed', (msg: MessageObject) => {
-            this.changeSpeed(msg);
-        });
-
-        client.addListener('stream', (msg: MessageObject) => {
-            this.stream(msg);
-        });
-
-        client.addListener('exit', (msg: MessageObject) => {
+        proxy.addListener('exit', (msg: MessageObject) => {
             this.exit(msg.appid!);
         });
+        return true;
     }
 
-    startSession(client: NetworkProxy, startMsg: MessageObject): void {
+    setup(client: NetworkProxy, startMsg: MessageObject): void {
         this.qStore.delete(startMsg.appid);  //delete any past unclear session
 
-        const userdata = new UserQuotes(startMsg.appid, client, this.historyadapter);
-        this.qStore.set(startMsg.appid, userdata);
-        userdata.init(startMsg);
-
-        const clock = IntervalClock.getInstance(startMsg.speed! + 'x');
-        clock?.session(startMsg.appid, 'start', userdata.next);
+        const userdata = new UserQuotes(startMsg.appid, client);
+        userdata.init(startMsg.simStartTime!);
+        this.qStore.set(startMsg.appid, new WeakRef(userdata));
     }
 
-    changeSpeed(msg: MessageObject): void {
-        IntervalClock.changeSpeed(msg.appid, msg.speed! + 'x');
-    }
-
-    stream(msg: MessageObject): void {
-        IntervalClock.streamAction(msg.appid, msg.action!);
-    }
-
-    clear(appid: string): { status: string } {
-        IntervalClock.getClockForApp(appid)?.session(appid, 'stop');
+    exit(appid: string): void {
         this.qStore.delete(appid);
         this.log('Drop user ' + appid);
-        return { status: 'success' };
     }
 
-    exit(appid: string): { status: string } {
-        return this.clear(appid);
-    }
-
-    async tearDown(): Promise<any> {
-
+    async tearDown(): Promise<boolean> {
+        this.qStore.clear();
+        this.clients.clear();
+        this.initialized = false;
+        return true;
     }
 }

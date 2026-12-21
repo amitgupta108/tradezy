@@ -7,6 +7,7 @@ import type { Scrip } from '../../utils/types.js';
 import type { EventService } from '../../service/system/eventservice.js';
 import type { SubsItem } from '../../service/subscription/subscription.js';
 import type { TProviderKey } from '../../utils/types.js';
+import type { QuoteStreamingSocket } from '../clients/adapter.js';
 
 export abstract class BrokerImpl extends BrokerService {
     symbol_cache: Map<string, any> = new Map();
@@ -37,6 +38,7 @@ export abstract class BrokerMarketDataImpl extends BrokerImpl {
         CRUDEOIL: ['FUT']
     }
 
+    abstract adapter: QuoteStreamingSocket;
     abstract addListeners(): Promise<boolean>;
     abstract subscribe(appid: string, sc: any[], action: string, ...args: any[]): void;
     abstract subscribeIndices(appid: string, sc: string): void;
@@ -69,6 +71,10 @@ export abstract class BrokerMarketDataImpl extends BrokerImpl {
         return { status: 'already initialized' };
     }
 
+    subsAction(appid: string, symbols: string[], action: string) {
+        this.adapter!.subsAction(appid, symbols, action);
+    }
+
     register(profile: any) {
         this.subscribers.get(profile.stockCode)?.add(profile.appid);
         this.es?.emit(`${this.name}_reg`, profile.stockCode);
@@ -86,7 +92,7 @@ export abstract class BrokerMarketDataImpl extends BrokerImpl {
         //this.requestSubscription(list, 'subs');
     }
 
-    startv2(appid: string, p) {
+    startv2(appid: string, p: any) {
         const stock_subs = this.subscriptions.addNewSubscriptions(appid, p) as SubsTemplate;
         const request = stock_subs.getSubsItemByKey('futures') as SubsItem; //st_item
 

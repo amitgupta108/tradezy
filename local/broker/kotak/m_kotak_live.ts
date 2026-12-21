@@ -6,12 +6,13 @@ import { ResponseManager } from '../../api/response.js';
 import type { Configurations } from '../../service/config/configurations.js';
 import { KotakAdapter } from '../clients/kotakadapter.js';
 import type { Quote } from '../../utils/types.js';
+import type { QuoteStreamingSocket } from '../clients/adapter.js';
 
 export class KotakMarketDataLive extends BrokerMarketDataImpl {
     scripstore?: ScripStore;
     datalink?: KotakAdapter;
     respmanager?: ResponseManager;
-    adapter?: KMDClient;
+    adapter!: QuoteStreamingSocket;
 
     constructor(name: string) {
         super(name);
@@ -22,7 +23,7 @@ export class KotakMarketDataLive extends BrokerMarketDataImpl {
             this.respmanager = ConfigService.getServiceByName('RESPONSEMANAGER') as ResponseManager;
             this.scripstore = ConfigService.getServiceByName('SCRIPSTORE') as ScripStore;
 
-            this.adapter = await KMDClient.getInstance() as any as KMDClient;
+            this.adapter = await KMDClient.getInstance() as any as QuoteStreamingSocket;
             this.adapter.addListener('snapshot', (q: Quote) => this.onSnapshot(q));
 
             this.adapter.addListener('IDX', (q: Quote) => this.onIndexQ(q));
@@ -41,14 +42,10 @@ export class KotakMarketDataLive extends BrokerMarketDataImpl {
             const marketOpen = configurations.isMarketOpen(s);
             if (marketOpen) {
                 const logicalnames = optionchain ? [`${s}#underlying`, `${s}#optionchain`] : [`${s}#underlying`]
-                this.adapter?.subsAction(logicalnames, 'subscribe');
+                this.adapter?.subsAction('WEBAPP', logicalnames, 'subscribe');
                 break;
             }
         }
-    }
-
-    subsAction(symbols: string[], action: string) {
-        this.adapter!.subsAction(symbols, action);
     }
 
     async history(symbol: string, startDate: string, endDate: string, interval: string = '5min'): Promise<any[]> {
@@ -93,7 +90,6 @@ export class KotakMarketDataLive extends BrokerMarketDataImpl {
 
     onOptQ(q: Quote) {
         this.respmanager?.groupEmit(this.view_mode!, q);
-
     }
 
     subscribe(appid: string, list: any[], action: string, ...args: any[]) {
@@ -136,7 +132,7 @@ export class KotakMarketDataLive extends BrokerMarketDataImpl {
     snapshot(appid: string, list: any[]) {
         this.subscriptions.addRequests(appid, list);
         const requests = this.buildRequests(list);
-        this.adapter!.snapshot(requests, 'Scrips', false);
+        (this.adapter! as KMDClient).snapshot(requests, 'Scrips', false);
     }
 
     standardize(q: any) {

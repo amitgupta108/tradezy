@@ -34,7 +34,7 @@ export class OrderEngine extends BrokerService {
 
     placeOrder(order: Order): Order {
         order.state = 'OPENED';
-        order.orderid = (this.next_orderid++).toString();
+        order.sub!.orderid = (this.next_orderid++).toString();
         this.orders.push(order);
 
         const open = this.orders.filter((o) => o.state === 'OPENED');
@@ -45,7 +45,7 @@ export class OrderEngine extends BrokerService {
     }
 
     cancelOrder(orderid: string) {
-        const order = this.orders.find((o) => o.orderid === orderid);
+        const order = this.orders.find((o) => o.sub!.orderid === orderid);
         if (order) {
             order.state = 'CANCELLED';
             this.es?.emit('tp_order', order, this.name);
@@ -85,29 +85,29 @@ export class OrderEngine extends BrokerService {
 
     private executeLmtOrder(order: Order, q: any) {
         const price = order.action === 'B' ? q.bid[0].price : q.ask[0].price;
-        if (price > 0 && ((order.action === 'B' && price <= order.lmt_price!) || (order.action === 'S' && price >= order.lmt_price!))) {
+        if (price > 0 && ((order.action === 'B' && price <= order.sub!.lmt_price!) || (order.action === 'S' && price >= order.sub!.lmt_price!))) {
             this.trade(order, price);
         }
     }
 
     private executeLMTSL(order: Order, q: any) {
         const price = order.action === 'B' ? q.bid[0].price : q.ask[0].price;
-        if (price > 0 && ((order.action === 'B' && price <= order.lmt_price!) || (order.action === 'S' && price >= order.lmt_price!))) {
+        if (price > 0 && ((order.action === 'B' && price <= order.sub!.lmt_price!) || (order.action === 'S' && price >= order.sub!.lmt_price!))) {
             this.trade(order, price);
         }
     }
 
     private executeMKTSL(order: Order, q: any) {
         const price = order.action === 'B' ? q.bid[0].price : q.ask[0].price;
-        if (price > 0 && ((order.action === 'B' && price <= order.lmt_price!) || (order.action === 'S' && price >= order.lmt_price!))) {
+        if (price > 0 && ((order.action === 'B' && price <= order.sub!.lmt_price!) || (order.action === 'S' && price >= order.sub!.lmt_price!))) {
             this.trade(order, price);
         }
     }
 
-    private trade(order: any, price: number) {
-        order.pricedAt = price
-        order.filled_q = order.quantity
-        order.exec_t = Date.now()
+    private trade(order: Order, price: number) {
+        order.exec!.pricedAt = price
+        order.exec!.filled_q = order.quantity
+        order.exec!.exec_t = Date.now()
         order.state = 'COMPLETED'
 
         this.es?.emit('tp_order', order, this.name);

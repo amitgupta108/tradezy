@@ -7,6 +7,7 @@ export class UserService extends SystemService {
     groups = new Map<TProviderKey, Profile[]>();
     providers: typeof providers;
     modes: typeof modes;
+    cache: { [appid: string]: Profile } = {};
 
     constructor(name: string) {
         super(name);
@@ -24,9 +25,18 @@ export class UserService extends SystemService {
         return true;
     }
 
-    userProfile(appid: string) {
+    userProfile(appid: string): Profile | undefined {
+        let profile = this.cache[appid];
+        if (profile) return profile;
 
-
+        for (const [k, v] of this.groups) {
+            profile = v.find((p: Profile) => p.appid === appid) as Profile;
+            if (profile) {
+                this.cache[appid] = profile;
+                break;
+            }
+        }
+        return this.cache[appid];
     }
 
     add(profile: Profile): TFeature[] {
