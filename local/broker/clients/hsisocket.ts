@@ -1,4 +1,3 @@
-import { streamer } from '../../stream.js';
 import type { AuthData } from '../../utils/types.js';
 import { TPSocket } from "./adapter.js";
 
@@ -19,24 +18,24 @@ export class KotakHSISocket extends TPSocket {
     onOpen() {
         this.authenticate();
         this.ws?.on('pong', () => {
-            streamer.broadcast('hb', { order_socket: this.ws?.readyState });
+            this.es!.emit('hb', { providerkey: 'TRADE_1', socket: this.ws?.readyState });
         });
     }
 
     onError(error: any) {
-        streamer.broadcast('hb', { order_socket: this.ws?.readyState });
+        this.es!.emit('hb', { providerkey: 'TRADE_1', socket: this.ws?.readyState });
         this.eventer.emit('error', this.name, JSON.stringify({ error: error, code: 401 }));
     }
 
     onClose(event: any) {
-        streamer.broadcast('hb', { order_socket: this.ws?.readyState });
+        this.es!.emit('hb', { providerkey: 'TRADE_1', socket: this.ws?.readyState });
         this.eventer.emit('close', this.name, JSON.stringify({ error: event.reason, code: event.code }));
     }
 
     authenticate() {
         const payload = `{type:cn,Authorization:${this.authData?.token},Sid:${this.authData?.sid},src:WEB}`;
         this.sendMessage(payload);
-        streamer.broadcast('hb', { order_socket: this.ws?.readyState });
+        this.es!.emit('hb', { providerkey: 'TRADE_1', socket: this.ws?.readyState });
         this.log('On open hsi ');
     }
 

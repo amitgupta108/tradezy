@@ -57,7 +57,7 @@ export interface Quote {
     symbol: string;
     type: scriptype;
     ltp: number;
-    ltt: number;
+    ltt: ISTSecond;
     bid?: any;
     ask?: any;
 }
@@ -126,9 +126,16 @@ export type Order = {
 }
 
 export interface StrategyData {
-    source: SOURCE;
-    type: TStrategyType;
+    source?: SOURCE;
+    type?: TStrategyType;
     name?: TStrategyName;
-    state: TStrategyState;
+    state?: TStrategyState;
     instance: string;
 }
+
+type unixms = number;
+type unixsec = number;
+export type ISTSecond = unixsec;
+export type UTCSecond = unixsec;
+export type ISTMilliSec = unixms;
+export type UTCMilliSec = unixms;

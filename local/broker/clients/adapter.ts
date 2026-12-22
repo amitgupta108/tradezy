@@ -1,11 +1,11 @@
 import { EventEmitter } from "node:events";
-import type { AuthData, provider, Quote } from '../../utils/types.js'
 import { WebSocket } from "ws";
+import { Generic } from "../../../common/generic.js";
 import { ConfigService } from "../../service/config/configservice.js";
+import { AuthService } from "../../service/auth/authservice.js";
+import type { AuthData, provider, Quote } from '../../utils/types.js';
 import type { NetworkProxy } from "../../utils/networkproxy.js";
 import type { EventService } from "../../service/system/eventservice.js";
-import { Generic } from "../../../common/generic.js";
-import { AuthService } from "../../service/auth/authservice.js";
 
 export interface StreamOptions {
     stockCode: string,

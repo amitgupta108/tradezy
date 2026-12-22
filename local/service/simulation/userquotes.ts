@@ -3,12 +3,12 @@ import { NetworkProxy } from '../../utils/networkproxy.js';
 import { BreezeAdapter } from '../../broker/clients/breezeadapter.js';
 import { UserClock } from './userclock.js';
 import type { MessageObject } from './historysim.js';
-import type { Quote } from '../../utils/types.js';
+import type { ISTMilliSec, ISTSecond, Quote } from '../../utils/types.js';
 
 export class UserQuotes extends Generic {
     appid: string;
     symbols: string[] = [];
-    qCollection? = new Map<string, { currentIdx: number, quotes: Quote[] }>();
+    qCollection? = new Map<string, { status: string, currentIdx: number, quotes: Quote[] }>();
     adapter?: BreezeAdapter;
     client: NetworkProxy;
     clock?: UserClock;
@@ -20,10 +20,10 @@ export class UserQuotes extends Generic {
         this.setupListeners();
     }
 
-    async init(startTime: number) {
+    async init(startTime: ISTSecond) {
         this.adapter = await BreezeAdapter.getInstance() as any as BreezeAdapter;
         this.clock = new UserClock(startTime);
-        this.clock.es.addListener('tick', (time: number) => {
+        this.clock.es.addListener('tick', (time: ISTSecond) => {
             this.processTick(time);
         });
     }
@@ -62,7 +62,7 @@ export class UserQuotes extends Generic {
         this.symbols = [...new Set(this.symbols)];
         for (const s of symbols) {
             if (!this.qCollection!.has(s))
-                this.qCollection!.set(s, { currentIdx: 0, quotes: new Array<Quote>() });
+                this.qCollection!.set(s, { status: 'new', currentIdx: 0, quotes: new Array<Quote>() });
         }
     }
 
@@ -70,7 +70,7 @@ export class UserQuotes extends Generic {
         this.symbols = this.symbols?.filter(s => !symbols.includes(s));
     }
 
-    private processTick(time: number) {
+    private processTick(time: ISTSecond) {
         for (const symbol of this.symbols) {
             const q = this.q(symbol, time);
             if (q !== undefined)
@@ -78,12 +78,13 @@ export class UserQuotes extends Generic {
         }
     }
 
-    private q(symbol: string, time: number): Quote | undefined {
+    private q(symbol: string, time: ISTSecond): Quote | undefined {
         const reloadthreshold = 80;
         const qs = this.qCollection!.get(symbol);
-        if (qs!.quotes.length - qs!.currentIdx < reloadthreshold)
+        if (qs!.status !== 'load requested' && qs!.quotes.length - qs!.currentIdx < reloadthreshold) {
+            qs!.status = 'load requested';
             this.loadQuotes(symbol, time);
-
+        }
         for (let i = qs!.currentIdx; i < qs!.quotes.length; i++) {
             if (qs!.quotes[i].ltt === time) {
                 qs!.currentIdx = i + 1;
@@ -93,38 +94,39 @@ export class UserQuotes extends Generic {
         return undefined;
     }
 
-    private async loadQuotes(symbol: string, time: number): Promise<void> {
-        try {
-            const response = await this.adapter!.getHistory(symbol, time, this.nextTime(time), '1second');
-            if (response.Error === null)
-                this.processResults(symbol, response.Success as any[]);
-            else
-                this.log('load failed for: ' + symbol + ' ' + response.Error);
-        } catch (exception: any) {
-            this.log('Error loading quotes for: ' + symbol + ' ' + exception);
-        }
+    private loadQuotes(symbol: string, time: ISTSecond): void {
+        this.adapter!.getHistory(symbol, time, this.nextTime(time), '1second')
+            .then((response: any) => {
+                if (response.Error === null)
+                    this.processResults(symbol, response.Success as any[]);
+                else
+                    this.log('load failed for: ' + symbol + ' ' + response.Error);
+            }).catch((error: any) => {
+                this.log('Error loading quotes for: ' + symbol + ' ' + error);
+            });
     }
 
     private processResults(symbol: string, qs: any[]) {
         const quotes = qs.map((q: any) => {
-            const { close: ltp, datetime: ltt, ...rest } = q;
-            return Object.assign({ symbol, ltp, ltt: this.parseDate(ltt) } as Quote);
-        })
-        this.qCollection!.get(symbol)?.quotes.push(...quotes);
+            return { symbol: symbol, ltp: q.close, ltt: this.parseDate(q.datetime) - (5.5 * 60 * 60) } as Quote;
+        });
+        const qData = this.qCollection!.get(symbol) as any;
+        qData.status = 'load completed';
+        qData.quotes.push(...quotes);
     }
 
-    private nextTime(currentTime: number) {
-        const today = new Date(currentTime);
-        if (!(today.getHours() >= 15 && today.getMinutes() > 35))
-            return currentTime += 16 * 60 * 1000;
-        else if (today.getDay() !== 5)
-            return currentTime += (17 * 60 + 35) * 60 * 1000;
+    private nextTime(time: ISTSecond): ISTSecond {
+        const ISTtoday = new Date(time * 1000);
+        if (!(ISTtoday.getHours() >= 15 && ISTtoday.getMinutes() > 35))
+            return time + (16 * 60);
+        else if (ISTtoday.getDay() !== 5)
+            return time + ((17 * 60) + 35) * 60;
         else
-            return currentTime += ((2 * 24 * 60) + (17 * 60 + 35)) * 60 * 1000;
+            return time + ((2 * 24 * 60) + (17 * 60 + 35)) * 60;
     }
 
     // Example input: "2026-11-21 08:38:15"
-    private parseDate(str: string) {
+    private parseDate(str: string): ISTSecond {
         const year = (str.charCodeAt(0) - 48) * 1000 +
             (str.charCodeAt(1) - 48) * 100 +
             (str.charCodeAt(2) - 48) * 10 +
@@ -136,6 +138,6 @@ export class UserQuotes extends Generic {
         const sec = (str.charCodeAt(17) - 48) * 10 + (str.charCodeAt(18) - 48);
 
         // Returns a raw epoch timestamp (number)
-        return Date.UTC(year, month, day, hour, min, sec);
+        return Date.UTC(year, month, day, hour, min, sec) / 1000;
     }
 }

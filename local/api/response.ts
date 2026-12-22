@@ -3,17 +3,27 @@ import { InfraService } from "../../common/service.js";
 import { UserService } from "../service/auth/usergroup.js"
 import { type TProviderKey } from "../utils/types.js";
 import type { Profile, Order } from "../utils/types.js";
+import type { EventService } from "../service/system/eventservice.js";
 
 export class ResponseManager extends InfraService {
-    usermanager?: UserService
+    usermanager?: UserService;
+    es?: EventService;
 
     constructor(name: string) {
         super(name)
     }
 
     async init(): Promise<any> {
-        this.usermanager = ConfigService.getServiceByName('USERSERVICE') as UserService;
-        return true;
+        if (!this.initialized) {
+            this.usermanager = ConfigService.getServiceByName('USERSERVICE') as UserService;
+            this.es = ConfigService.getServiceByName('EVENTSERVICE') as EventService;
+            this.es.addListener('hb', (message: any) => {
+                const msg = { type: 'hb', socket: message.socket };
+                this.groupEmit(message.providerkey, msg);
+            });
+            this.initialized = true;
+        }
+        return this.initialized;
     }
 
     emit(appid: string, msg: any) {

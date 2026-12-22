@@ -1,17 +1,20 @@
 import EventEmitter from "node:events";
 import { Generic } from "../../../common/generic.js";
+import type { ISTSecond } from "../../utils/types.js";
 
 export class UserClock extends Generic {
     private clock?: NodeJS.Timeout;
-    private startTime: number = 0;
-    private currentTime: number = 0;
+    private startTime: ISTSecond = 1785542400; // 01-08-2026 - seconds
+    private currentTime: ISTSecond = 1785542400; // 01-08-2026 - seconds
     private speed: number = 1;
     private status: string = 'stopped';
     es: EventEmitter;
-    constructor(startTime: number) {
+
+    constructor(startTime: ISTSecond) {
         super('CLOCK');
         this.es = new EventEmitter();
-        this.currentTime = this.startTime = startTime;
+
+        this.currentTime = this.startTime = Math.round(startTime);
     }
 
     start() {

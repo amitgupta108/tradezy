@@ -105,11 +105,12 @@ export class OrderEngine extends BrokerService {
     }
 
     private trade(order: Order, price: number) {
-        order.exec!.pricedAt = price
-        order.exec!.filled_q = order.quantity
-        order.exec!.exec_t = Date.now()
-        order.state = 'COMPLETED'
-
+        order.state = 'COMPLETED';
+        order.exec = {
+            pricedAt: price,
+            filled_q: order.quantity,
+            exec_t: Date.now()
+        };
         this.es?.emit('tp_order', order, this.name);
     }
 

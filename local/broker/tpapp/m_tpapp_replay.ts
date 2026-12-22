@@ -17,12 +17,13 @@ export class TPMarketReplay extends BrokerMarketDataImpl {
 
         this.adapter = await ReplaySocket.getInstance() as any as ReplaySocket;
         this.adapter.addListener('quote', (q: Quote, appid: string) => {
-            this.onQuotes(q, appid);
+            q['type'] = q.symbol.endsWith('FUT') ? 'FUT' : (q.symbol.endsWith('CE') || q.symbol.endsWith('PE')) ? 'OPT' : 'IDX';
+            this.respmanager?.emit(appid, q);
         });
 
-        this.adapter.addListener('IDX', (q: Quote, appid: string) => this.onIndexQ(q, appid));
-        this.adapter.addListener('FUT', (q: Quote, appid: string) => this.onFutQ(q, appid));
-        this.adapter.addListener('OPT', (q: Quote, appid: string) => this.onOptQ(q, appid));
+        // this.adapter.addListener('IDX', (q: Quote, appid: string) => this.onIndexQ(q, appid));
+        // this.adapter.addListener('FUT', (q: Quote, appid: string) => this.onFutQ(q, appid));
+        // this.adapter.addListener('OPT', (q: Quote, appid: string) => this.onOptQ(q, appid));
 
         return true;
     }

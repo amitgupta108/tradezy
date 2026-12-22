@@ -124,47 +124,64 @@ export class KotakNeoTradeService extends BrokerTradeServiceImpl {
         return this.positionToOrder(positions, stockCode, overnightOnly);
     }
 
-    protected getUpdatedOrder(local: any, live: any): Order {
-        local.exec!.orderid = live.nOrdNo;
-        if (live.ordSt === 'complete') {
-            local.state = 'COMPLETED';
-            local.exec!.filled_q = live.fldQty;
-            local.exec!.pricedAt = live.avgPrc;
-            local.exec!.exec_t = live.exec_t;
-            return local;
+    handleOrderNotify(type: string = 'LIVE', order: KOrder): Order | undefined {
+        if (['open', 'complete', 'rejected', 'cancelled'].includes(order.ordSt)) {
+            const formattedlive = this.formatOrder(order);
+            const found = this.findLocalMatch(formattedlive);
+            if (found)
+                this.updateExecDetails(found, formattedlive);
+            else
+                this.orders.set(formattedlive.sub!.orderid!, formattedlive);
+            return found ?? formattedlive;
         }
-        local.state = live.ordSt === 'open' ? 'OPENED' : live.ordSt.toUpperCase();
+    }
+
+    private updateExecDetails(local: Order, fLive: Order): Order {
+        local.sub!.orderid = fLive.sub!.orderid;
+        if (fLive.state === 'COMPLETED') {
+            local.exec!.filled_q = fLive.exec?.filled_q;
+            local.exec!.pricedAt = fLive.exec?.pricedAt;
+            local.exec!.exec_t = fLive.exec?.exec_t;
+        }
         return local;
     }
 
-    protected formatOrder(order: any): Order {
+    private formatOrder(order: any): Order {
         return {
             action: order.trnsTp,
             state: order.ordSt === 'open' ? 'OPENED' : order.ordSt === 'complete' ? 'COMPLETED' : order.ordSt.toUpperCase(),
             ordertype: order.prcTp === 'L' ? 'LMT' : 'MKT',
             symbol: this.scripstore.findScripByKey('tradingSymbol', order.trdSym).symbol,
             quantity: order.qty,
+            s_enabled: order.sc.startsWith(STRATEGYNAMES.SLONLY) ? true : false,
             sub: {
+                orderid: order.nOrdNo,
                 lmt_price: order.prc,
                 product: order.prod,
             },
             exec: {
-                orderid: order.nOrdNo,
                 pricedAt: order.avgPrc,
                 filled_q: order.fldQty,
                 exec_t: order.exCfmTm,
             },
-            source: order.ordSrc,
+            strg: {
+                source: order.ordSrc,
+                type: STRATEGYTYPES.ORDER,
+                name: STRATEGYNAMES.SLONLY,
+                instance: order.sc
+            }
         } as Order
     }
 
-    protected findLocalMatch(fLiveOrder: Order): any {
-        let found = this.orders.get(fLiveOrder.sub!.orderid!);
-        if (found !== undefined)
-            return found;
-
+    private findLocalMatch(fLiveOrder: Order): Order {
         const local_orders = Array.from(this.orders.values());
-        return local_orders.find((order: any) => {
+
+        let found = local_orders.find((order: Order) => {
+            return order.sub!.orderid === fLiveOrder.sub!.orderid;
+        });
+        if (found) return found;
+
+        return local_orders.find((order: Order) => {
             return order.symbol === fLiveOrder.symbol
                 && order.action === fLiveOrder.action
                 && order.ordertype === fLiveOrder.ordertype
@@ -172,7 +189,7 @@ export class KotakNeoTradeService extends BrokerTradeServiceImpl {
                 && order.quantity >= fLiveOrder.exec!.filled_q!
                 && ((order.state === 'SUBMITTED' && ['OPENED', 'REJECTED'].includes(fLiveOrder.state!))
                     || (order.state === 'OPENED' && ['COMPLETED', 'CANCELLED'].includes(fLiveOrder.state!)));
-        });
+        }) as Order;
     }
 
     positionToOrder(positions: any[], stockCode: string, cf: boolean): Order[] {
@@ -215,5 +232,20 @@ export class KotakNeoTradeService extends BrokerTradeServiceImpl {
     async tearDown(): Promise<any> {
 
     }
-
 }
+
+type KOrder = {
+    trnsTp: string,
+    ordSt: string,
+    prcTp: string,
+    trdSym: string,
+    qty: string,
+    prc: string,
+    prod: string,
+    nOrdNo: string,
+    avgPrc: string,
+    fldQty: string,
+    exCfmTm: string,
+    ordSrc: string,
+    sc: string
+};

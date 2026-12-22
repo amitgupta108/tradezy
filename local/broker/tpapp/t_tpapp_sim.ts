@@ -2,10 +2,8 @@ import { ConfigService } from '../../service/config/configservice.js';
 import type { Order } from '../../utils/types.js';
 import { BrokerTradeServiceImpl } from '../common/t_broker_interface.js';
 import { OrderEngine } from '../../service/simulation/trade/orderengine.js';
-import { STRATEGYNAMES, STRATEGYTYPES } from '../../service/algo/types.js';
 
 export class TPTradeSimulator extends BrokerTradeServiceImpl {
-
     adapter?: OrderEngine;
 
     constructor(name: string) {
@@ -43,32 +41,37 @@ export class TPTradeSimulator extends BrokerTradeServiceImpl {
         return Promise.resolve<Order[]>([]);
     }
 
-    getUpdatedOrder(local: any, live: any): Order {
-        local.sub!.orderid = live.sub!.orderid;
-        local.state = live.state;
-        local.exec!.filled_q = live.exec!.filled_q;
-        local.exec!.pricedAt = live.exec!.pricedAt;
-        local.exec!.exec_t = live.exec!.exec_t;
+    handleOrderNotify(type: string = 'LIVE', order: Order): Order | undefined {
+        if (['OPENED', 'COMPLETED', 'REJECTED', 'CANCELLED'].includes(order.state)) {
+            const formattedlive = this.formatOrder(order);
+            const found = this.findLocalMatch(formattedlive);
+            if (found)
+                this.updateExecDetails(found, formattedlive);
+            else
+                this.orders.set(formattedlive.sub!.orderid!, formattedlive);
+            return found ?? formattedlive;
+        }
+    }
 
-        if (live.state === 'COMPLETED' && live.autosl) {
-            local.s_enabled = true;
-            local.s_data = {
-                source: 'API',
-                name: STRATEGYNAMES.SLONLY,
-                type: STRATEGYTYPES.ORDER,
-                instance: '1',
-                autosl: true,
-            };
+    private formatOrder(order: any): Order {
+        return order as Order;
+    }
+
+    private updateExecDetails(local: Order, fLive: Order): Order {
+        local.sub!.orderid = fLive.sub!.orderid;
+        if (fLive.state === 'COMPLETED') {
+            local.exec!.filled_q = fLive.exec?.filled_q;
+            local.exec!.pricedAt = fLive.exec?.pricedAt;
+            local.exec!.exec_t = fLive.exec?.exec_t;
         }
         return local;
     }
 
-    formatOrder(order: any): Order {
-        return order as Order;
-    }
-
-    findLocalMatch(liveorder: Order): any {
-        return this.orders.get(liveorder.sub!.localid!);
+    private findLocalMatch(fLiveOrder: Order): Order {
+        return (Array.from(this.orders.values()) as Order[])
+            .find((order: Order) => {
+                return order.sub!.orderid === fLiveOrder.sub!.orderid;
+            }) as Order;
     }
 
     async tearDown(): Promise<any> {

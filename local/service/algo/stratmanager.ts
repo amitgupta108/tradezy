@@ -1,8 +1,10 @@
 import { STRATEGYNAMES, STRATEGYSTATES, STRATEGYTYPES } from "./types.js";
 import { SLONLY_DEFAULT_PARAMS } from './constants.js';
-import { Strategy } from './strategy.js';
+import { Strategy } from './strategies/strategy.js';
+import { AutoSL } from './strategies/autosl.js';
+import { InstantSL } from './strategies/instantsl.js';
 import type { Order, Quote } from "../../utils/types.js";
-import type { TStrategyName, StrategyMetadata, TStrategyState, TStrategyType } from "./types.js";
+import type { TStrategyName, TStrategyState, TStrategyType } from "./types.js";
 import { UserService } from "../../../common/service.js";
 import { ConfigService } from "../config/configservice.js";
 import { AlgoInterface } from "./algointerface.js";
@@ -53,22 +55,23 @@ export class StrategyManager extends UserService {
     }
 
     private notifyOrder(order: Order) {
-        if (!order.strg || !this.activetypes.includes(order.strg.type))
+        if (!order.strg || !this.activetypes.includes(order.strg.type!))
             return;
 
         let strategy = this.strategies.get(order.strg.instance!);
         if (!strategy) {
-            strategy = this.createStrategy(order.strg.name!, [order.symbol!]);
+            strategy = this.createStrategy(order.strg.instance!, order.strg.name!, order.symbol!);
             if (strategy) {
                 strategy.run(SLONLY_DEFAULT_PARAMS);
                 this.sendMessage('new_strategy', {
                     instanceid: strategy.instanceid,
-                    type: STRATEGYTYPES.ORDER,
-                    name: STRATEGYNAMES.SLONLY,
-                    state: STRATEGYSTATES.NEW
-                } as StrategyMetadata);
+                    type: strategy.type,
+                    name: strategy.sName,
+                    state: strategy.state
+                });
             }
         }
+        strategy?.onOrder(order);
     }
 
     private notifyQuote(quote: Quote) {
@@ -78,11 +81,10 @@ export class StrategyManager extends UserService {
         });
     }
 
-    private createStrategy(name: TStrategyName, symbols: string[]): Strategy | undefined {
-        if (name === STRATEGYNAMES.SLONLY) {
-            const symbol = symbols[0];
-            const strategy = new Strategy(STRATEGYTYPES.ORDER, name, this);
-            strategy.init(symbols);
+    private createStrategy(instanceid: string, name: TStrategyName, symbol: string): Strategy | undefined {
+        if (name === STRATEGYNAMES.SLONLY || name === STRATEGYNAMES.INSTANTSL) {
+            const strategy = new AutoSL(instanceid, STRATEGYTYPES.ORDER, name, this);
+            strategy.init([symbol]);
             this.strategies.set(strategy.instanceid, strategy);
             this.symbolMap.get(symbol)?.push(strategy);
             return strategy;

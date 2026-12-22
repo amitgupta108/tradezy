@@ -11,9 +11,7 @@ export abstract class BrokerTradeServiceImpl extends BrokerImpl {
 
     protected abstract addListener(): Promise<boolean>;
     protected abstract placeOrder(order: Order, isModify: boolean): Promise<any>;
-    protected abstract getUpdatedOrder(local: Order, remote: any): Order;
-    protected abstract formatOrder(order: any): Order | undefined;
-    protected abstract findLocalMatch(remote: any): Order | undefined;
+    protected abstract handleOrderNotify(type: 'LIVE' | 'SIM', order: any): Order | undefined;
     abstract orderbook(appid: string, stockCode: string, cached?: boolean): Promise<Order[]> | Order[];
     abstract positions(appid: string, stockCode: string, cf: boolean): Promise<Order[]>;
 
@@ -33,6 +31,10 @@ export abstract class BrokerTradeServiceImpl extends BrokerImpl {
     }
 
     async order(appid: string, order: Order) {
+        if (!this.validate(order)) {
+            return;
+        }
+
         let response: any;
         if (order.sub?.isModify === true) {
             response = this.modifyOrder(appid, order);
@@ -42,24 +44,30 @@ export abstract class BrokerTradeServiceImpl extends BrokerImpl {
         return response;
     }
 
+    validate(order: Order): boolean {
+        let isValid = true;
+        if (order.quantity === undefined || order.quantity! <= 0) {
+            this.log("Invalid Order Quantity");
+            isValid = false;
+        }
+        return isValid;
+    }
+
     getOrders(): Order[] {
         return Array.from(this.orders.values());
     }
 
     notifyOrder(order: any, notifier: string): void {
-        if (notifier === 'HSICLIENT' && ['open', 'complete', 'rejected', 'cancelled'].includes(order.ordSt) ||
-            notifier === 'ORDERENGINE' && ['OPENED', 'COMPLETED', 'REJECTED', 'CANCELLED'].includes(order.state)) {
-
-            this.log('order notifcation ' + (order?.ordSt || order?.state) + ' ' + (order?.nOrdNo || order?.orderid));
-
-            let local = this.orders.get(order.nOrdNo || order.orderid!);
-            if (local !== undefined)
-                local = this.getUpdatedOrder(local, order);
-            else
-                local = this.getFormattedOrder(order);
-
-            this.respmanager.emitOrder(this.trade_mode!, local);
+        let ord: Order | undefined;
+        if (notifier === 'HSICLIENT') {
+            ord = this.handleOrderNotify('LIVE', order);
+        } else if (notifier === 'ORDERENGINE') {
+            ord = this.handleOrderNotify('SIM', order);
+        } else {
+            this.log('Unknown notifier ' + notifier);
         }
+        if (ord)
+            this.respmanager.emitOrder(this.trade_mode!, ord);
     }
 
     private newOrder(appid: string, order: Order): Promise<Order> {
@@ -74,18 +82,5 @@ export abstract class BrokerTradeServiceImpl extends BrokerImpl {
         const openorder = this.orders.get(order.sub!.orderid!);
         if (openorder !== undefined && ['OPENED', 'SUBMITTED'].includes(openorder.state!))
             return this.placeOrder(order, true);
-    }
-
-    private getFormattedOrder(order: any): Order {
-        const formattedlive = this.formatOrder(order) as Order;
-
-        let local = this.findLocalMatch(formattedlive) as Order;
-        if (local !== undefined)
-            local = this.getUpdatedOrder(local, formattedlive);
-        else {
-            this.orders.set(formattedlive.sub!.orderid!, formattedlive);
-            local = formattedlive;
-        }
-        return local;
     }
 }

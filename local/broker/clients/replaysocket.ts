@@ -14,12 +14,6 @@ export class ReplaySocket extends QuoteStreamingSocket {
         this.authData = authData;
         this.ws = new NetworkProxy(this.name);
         this.isConnected = this.ws.connect('HISTORYSIMULATOR');
-        this.log(`status: [${this.provider}-${this.isConnected}]`);
-        return Promise.resolve(this.isConnected);
-    }
-
-    async init(): Promise<void> {
-        super.init();
         this.ws?.addListener('open', (isConnected: boolean) => {
             this.isConnected = isConnected;
             this.onOpen();
@@ -28,6 +22,9 @@ export class ReplaySocket extends QuoteStreamingSocket {
         this.ws?.addListener('quote', (data: Quote, appid: string) => {
             this.handleMessage(data, appid);
         });
+
+        this.log(`status: [${this.provider}-${this.isConnected}]`);
+        return Promise.resolve(this.isConnected);
     }
 
     session(appid: string, startTime: number, speed: number) {
@@ -52,7 +49,6 @@ export class ReplaySocket extends QuoteStreamingSocket {
     }
 
     handleMessage(q: Quote, appid: string): void {
-        const type = q.symbol.endsWith('FUT') ? 'FUT' : (q.symbol.endsWith('CE') || q.symbol.endsWith('PE')) ? 'OPT' : 'IDX';
-        this.eventer.emit(type, q, appid);
+        this.eventer.emit('quote', q, appid);
     }
 }

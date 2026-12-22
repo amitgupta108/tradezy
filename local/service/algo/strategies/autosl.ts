@@ -1,28 +1,13 @@
-import crypto from 'crypto';
-import { Generic } from '../../../common/generic.js';
-import { StrategyManager } from './stratmanager.js';
-import { EVALUNITS, STRATEGYSTATES, ACTIONS } from "./types.js";
-import type { Order, Quote, ORDERSTATE } from "../../utils/types.js";
-import type { TStrategyName, TStrategyState, TStrategyType, StrategyParams } from "./types.js";
+import { Strategy } from './strategy.js';
+import { StrategyManager } from '../stratmanager.js';
+import { EVALUNITS, STRATEGYSTATES, ACTIONS } from "../types.js";
+import type { Order, Quote } from "../../../utils/types.js";
+import type { TStrategyName, TStrategyType, StrategyParams } from "../types.js";
 
-export class Strategy extends Generic {
-    manager: StrategyManager;
-    instanceid: string;
-    sName: TStrategyName;
-    type: TStrategyType;
-    state: TStrategyState;
-    symbols?: string[];
-    params?: StrategyParams;
-    orders = new Map<string, Order>()
+export class AutoSL extends Strategy {
 
-    execVars = {} as any;
-    constructor(type: TStrategyType, name: TStrategyName, parent: StrategyManager) {
-        super(`${name}_${crypto.randomBytes(6).toString('base64url')}`);
-        this.manager = parent;
-        this.sName = name;
-        this.instanceid = this.name as string;
-        this.type = type;
-        this.state = STRATEGYSTATES.NEW;
+    constructor(instanceid: string, type: TStrategyType, name: TStrategyName, parent: StrategyManager) {
+        super(instanceid, type, name, parent);
     }
 
     init(symbols: string[]) {
@@ -57,7 +42,8 @@ export class Strategy extends Generic {
     openPosition(order: Order) {
         this.orders.set(order.sub!.orderid!, order);
 
-        this.execVars['POS_OPEN'] = order;
+        if (order.state === 'COMPLETED')
+            this.execVars['POS_OPEN'] = order as Order;
         this.execVars['SIGN'] = this.execVars['POS_OPEN'].action === 'B' ? -1 : 1;
     }
 
@@ -74,7 +60,7 @@ export class Strategy extends Generic {
 
     onQuote(quote: Quote) {
         if (this.state === STRATEGYSTATES.DEPLOYED) {
-            let slPrice = this.execVars['POS_OPEN'].exec!.pricedAt + ((this.execVars['MUL_TYPE'] * this.execVars['VALUE']) * this.execVars['SIGN']);
+            let slPrice = this.execVars['POS_OPEN'].exec!.pricedAt! + ((this.execVars['MUL_TYPE'] * this.execVars['VALUE']) * this.execVars['SIGN']);
             if ((this.execVars['POS_OPEN'].action === 'B' && quote.ltp < slPrice)
                 || (this.execVars['POS_OPEN'].action === 'S' && quote.ltp > slPrice)) {
                 if (this.params?.action === ACTIONS.SQUAREOFF)
@@ -87,13 +73,13 @@ export class Strategy extends Generic {
         let order: Order = {
             symbol: this.execVars['SYMBOL'],
             action: this.execVars['POS_OPEN'].action === 'B' ? 'S' : 'B',
-            quantity: this.execVars['POS_OPEN'].filled_q,
+            quantity: this.execVars['POS_OPEN'].exec!.filled_q!,
             ordertype: 'MKT',
             state: 'NEW',
             s_enabled: true,
             sub: {
-                appid: this.execVars['POS_OPEN'].appid,
-                product: 'NRML',
+                appid: this.execVars['POS_OPEN'].sub!.appid!,
+                product: this.execVars['POS_OPEN'].sub!.product!,
             },
             strg: {
                 source: 'ALGO',

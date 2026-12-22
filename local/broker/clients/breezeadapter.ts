@@ -1,6 +1,6 @@
 import { BreezeConnect } from 'breezeconnect';
 import { QuoteStreamingSocket } from './adapter.js';
-import type { AuthData, Quote } from '../../utils/types.js';
+import type { AuthData, ISTSecond, Quote } from '../../utils/types.js';
 import { toScrip } from '../../utils/constants.js';
 
 export class BreezeAdapter extends QuoteStreamingSocket {
@@ -83,8 +83,9 @@ export class BreezeAdapter extends QuoteStreamingSocket {
         }
     }
 
-    private ISODate(datetime: number): string {
-        return new Date(datetime).toISOString();
+    private ISODate(time: ISTSecond): string {
+        time = String(time).length === 10 ? time * 1000 : time;
+        return new Date(time + (5.5 * 60 * 60 * 1000)).toISOString();
     }
 
     private formatExpiry(expiry: string, type: string): string | undefined {
