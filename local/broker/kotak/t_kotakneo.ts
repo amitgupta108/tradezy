@@ -151,7 +151,7 @@ export class KotakNeoTradeService extends BrokerTradeServiceImpl {
             action: order.trnsTp,
             state: order.ordSt === 'open' ? 'OPENED' : order.ordSt === 'complete' ? 'COMPLETED' : order.ordSt.toUpperCase(),
             ordertype: order.prcTp === 'L' ? 'LMT' : 'MKT',
-            symbol: this.scripstore.findScripByKey('tradingSymbol', order.trdSym).symbol,
+            symbol: this.scripstore.findScripByKey('tradingSymbol', order.trdSym)?.symbol ?? 'NA',
             quantity: order.qty,
             s_enabled: order.sc?.startsWith(STRATEGYNAMES.SLONLY) ? true : false,
             sub: {

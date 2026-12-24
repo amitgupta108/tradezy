@@ -45,11 +45,12 @@ export class Launcher extends Generic {
         setTimeout(() => {
             Launcher.error("Forced shutdown due to timeout.");
             process.exit(1);
-        }, 5000);
+        }, 60000);
 
         try {
             for (const app of this.apps) {
-                await app.tearDown();
+                const responses = await app.tearDown();
+                Launcher.log("Tear down response for app " + app.name + ": " + JSON.stringify(responses));
             }
         } catch (exception) {
             Launcher.error('Failed to tear down app ' + exception);

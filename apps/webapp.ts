@@ -11,9 +11,11 @@ import { TradeApi } from "../local/api/trade.js";
 import { AdminApi } from '../local/api/admin.js';
 import type { Profile, TFeature, TMode, TServiceKey } from '../local/utils/types.js';
 import type { AuthService } from '../local/service/auth/authservice.js';
+import type { EventService } from '../local/service/system/eventservice.js';
 
 export class WebApp extends App {
     apiHandler?: (req: IncomingMessage, res: ServerResponse) => void;
+    es?: EventService
     server?: SocketIO;
     dataApi?: DataApi;
     userdataApi?: UserDataApi;
@@ -75,6 +77,7 @@ export class WebApp extends App {
             const s = ConfigService.getServiceByName(this.config.provider);
             s.start(this.config.stockcodes, this.config.optionchain);
         }
+        this.es = ConfigService.getServiceByName('EVENTSERVICE');
     }
 
     connect(s: Socket) {
@@ -279,8 +282,7 @@ export class WebApp extends App {
     private handleContentRequest(req: IncomingMessage, res: ServerResponse) {
         if (req.url === ('/redirect/icici.html')) {
             const authcode = new URLSearchParams(req.url?.split('?')[1]).get('apisession') as string;
-            const es = ConfigService.getServiceByName('EVENTSERVICE');
-            es.emit('ext_auth', { provider: 'icici', authcode: authcode });
+            this.es!.emit('ext_auth', { provider: 'icici', authcode: authcode });
         }
 
         const responseType = 'text/html';
@@ -335,8 +337,9 @@ export class WebApp extends App {
         });
     }
 
-    async tearDown() {
+    async tearDown(...args: any) {
         this.log("Shutting down .....................");
-        await ConfigService.getServiceByName('EVENTSERVICE').triggerImmediate('TEARDOWN');
+        const listeners = this.es!.eventer.rawListeners('TEARDOWN');
+        return await Promise.all(listeners.map((fn) => fn(...args)));
     }
 }
