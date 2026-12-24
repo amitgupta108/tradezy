@@ -59,7 +59,7 @@ export abstract class BrokerTradeServiceImpl extends BrokerImpl {
 
     notifyOrder(order: any, notifier: string): void {
         let ord: Order | undefined;
-        if (notifier === 'HSICLIENT') {
+        if (notifier === 'HSICLIENT-1') {
             ord = this.handleOrderNotify('LIVE', order);
         } else if (notifier === 'ORDERENGINE') {
             ord = this.handleOrderNotify('SIM', order);

@@ -234,13 +234,13 @@ export abstract class QuoteStreamingSocket extends TPSocket {
     requestedSymbols: Map<string, string> = new Map();
     ocSubsAwaited: Array<{ sc: string, ul: string, ex?: string }> = [];
 
-    abstract getSubsRequest(symbol: string): string | undefined;
+    abstract getSubsRequest(symbol: string, filterSubs?: boolean): string | undefined;
 
     constructor(name: string, provider: provider) {
         super(name, provider);
     }
 
-    subsAction(appid: string, symbols: string[], action: string) {
+    subsAction(appid: string, symbols: string[], action: string, filterSubs: boolean = true) {
         const resolved: string[] = [];
         for (const symbol of symbols) {
             const [stockCode, name, expiry] = symbol.split('#');
@@ -250,16 +250,13 @@ export abstract class QuoteStreamingSocket extends TPSocket {
             else
                 resolved.push(ulSymbol);
         }
-        this.tokenizeNSubscribe(resolved, action);
+        this.tokenizeNSubscribe(resolved, action, filterSubs);
     }
 
     protected tokenizeNSubscribe(symbols: string[], action: string, filterSubs: boolean = true): void {
         const lite: string[] = []; const full: string[] = []; const idx: string[] = [];
         for (const symbol of symbols) {
-            if (filterSubs && this.requestedSymbols.has(symbol))
-                continue;
-
-            const token = this.getSubsRequest(symbol);
+            const token = this.getSubsRequest(symbol, filterSubs);
             if (token) {
                 this.requestedSymbols.set(symbol, token);
                 symbol.endsWith('FUT') ? lite.push(token) : (symbol.endsWith('CE') || symbol.endsWith('PE')) ? full.push(token) : idx.push(token);
@@ -294,21 +291,19 @@ export abstract class QuoteStreamingSocket extends TPSocket {
         this.ocSubsAwaited.push({ sc: stockCode, ul: ulSymbol, ex: expiry });
         const event = ulSymbol.endsWith("FUT") ? "FUT" : "IDX";
 
-        try {
-            once(this.eventer, event, { signal: AbortSignal.timeout(300000) })
-                .then((args: any[]) => {
-                    const q = args[0] as Quote;
-                    const idx = this.ocSubsAwaited.findIndex((p) => p.ul === ulSymbol);
-                    if (idx !== -1) {
-                        const strikes = this.strikes(stockCode, expiry || OPT_EXPIRIES[stockCode]['FIRST'], q.ltp);
-                        this.tokenizeNSubscribe(strikes, 'subscribe');
-                        this.ocSubsAwaited.splice(idx, 1);
-                    }
-                });
-        } catch (error: any) {
-            if (error?.name !== 'AbortError')
-                throw error;
-        }
+        once(this.eventer, event, { signal: AbortSignal.timeout(300000) })
+            .then((args: any[]) => {
+                const q = args[0] as Quote;
+                const idx = this.ocSubsAwaited.findIndex((p) => p.ul === ulSymbol);
+                if (idx !== -1) {
+                    const strikes = this.strikes(stockCode, expiry || OPT_EXPIRIES[stockCode]['FIRST'], q.ltp);
+                    this.tokenizeNSubscribe(strikes, 'subscribe');
+                    this.ocSubsAwaited.splice(idx, 1);
+                }
+            }).catch((error: any) => {
+                if (error?.name !== 'AbortError')
+                    throw error;
+            });
     }
 
     private strikes(stockCode: string, expiry: string, price: number = 0): string[] {

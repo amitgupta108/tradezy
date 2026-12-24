@@ -71,8 +71,8 @@ export abstract class BrokerMarketDataImpl extends BrokerImpl {
         return { status: 'already initialized' };
     }
 
-    subsAction(appid: string, symbols: string[], action: string) {
-        this.adapter!.subsAction(appid, symbols, action);
+    subsAction(appid: string, symbols: string[], action: string, filterSubs: boolean = true) {
+        this.adapter!.subsAction(appid, symbols, action, filterSubs);
     }
 
     register(profile: any) {

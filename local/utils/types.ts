@@ -89,7 +89,7 @@ export interface QuoteRequest {
     symbol: string;
 }
 
-export type ORDERTYPE = 'LMT' | 'MKT' | 'SL-LMT' | 'SL-MKT';
+export type ORDERTYPE = 'LMT' | 'MKT' | 'SL-LMT' | 'SL-MKT' | 'INVALID';
 export type PRODUCT = 'NRML' | 'MIS' | 'CNC';
 export type ACTION = 'B' | 'S';
 export type ORDERSTATE = 'NEW' | 'SUBMITTED' | 'FAILED' | 'AWAITED' | 'OPENED' | 'COMPLETED' | 'CANCELLED' | 'REJECTED';
@@ -109,7 +109,7 @@ export type Order = {
     sub?: {
         appid?: string;
         stockCode?: string;
-        product?: string;
+        product?: PRODUCT;
         lmt_price?: number;
         trg_price?: number;
         isModify?: boolean;

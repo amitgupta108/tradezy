@@ -25,7 +25,7 @@ export class WebApp extends App {
 
     config = {
         autorun: true,
-        delay: 20,
+        delay: 10,
         provider: "KOTAKLIVEVIEW" as TServiceKey,
         optionchain: true,
         stockcodes: [
@@ -61,7 +61,7 @@ export class WebApp extends App {
             return;
         }
 
-        streamer.init();
+        //streamer.init();
         this.dataApi = new DataApi();
         this.userdataApi = new UserDataApi();
         this.tradeApi = new TradeApi();
@@ -89,15 +89,48 @@ export class WebApp extends App {
             return;
         }
         profile.socket = s;
+        this.registerAuthorizer(s, mode);
+        this.registerExitHandlers(profile);
         this.registerDataHandlers(s);
+        this.registerFeatureHandlers(profile);
+
         //streamer.addToUserMap(appid, { socket: s, mode: mode });
         //this.registerHandlers(s, appid, mode);
 
-        this.registerFeatureHandlers(profile);
-        this.registerExitHandlers(profile);
-
         s.on("error", (err) => {
             this.error(`[Global Error]  Socket ${s.id}:`, err.message);
+        });
+    }
+
+    private registerAuthorizer(s: Socket, mode: string) {
+        s.use(([eventName, ...args], next) => {
+            const implementedEvents = s.eventNames();
+
+            if (!implementedEvents.includes(eventName))
+                return next(new Error(`Unsupported event: ${eventName}`));
+
+            const auth = ConfigService.getServiceByName('AUTHSERVICE');
+            if (!auth.checkAccess(eventName, mode))
+                return next(new Error("Unauthorized access to admin resource"));
+
+            next();
+        });
+    }
+
+    private registerExitHandlers(profile: Profile) {
+        const s = profile.socket!;
+
+        s.on("exit", (data: any) => {
+            const usergroups = ConfigService.getServiceByName('USERSERVICE');
+            usergroups.remove(profile);
+            s.emit('exit', 'user initiated');
+            s.disconnect();
+        });
+
+        s.on("disconnect", (reason: any) => {
+            this.log("socket disconnected  " + reason);
+            const usergroups = ConfigService.getServiceByName('USERSERVICE');
+            usergroups.captureDisconnection(profile);
         });
     }
 
@@ -144,23 +177,6 @@ export class WebApp extends App {
 
         if (featuremodes.includes('admin'))
             this.registerAdminHandlers(profile);
-    }
-
-    private registerExitHandlers(profile: Profile) {
-        const s = profile.socket!;
-
-        s.on("exit", (data: any) => {
-            const usergroups = ConfigService.getServiceByName('USERSERVICE');
-            usergroups.remove(profile);
-            s.emit('exit', 'user initiated');
-            s.disconnect();
-        });
-
-        s.on("disconnect", (reason: any) => {
-            this.log("socket disconnected  " + reason);
-            const usergroups = ConfigService.getServiceByName('USERSERVICE');
-            usergroups.captureDisconnection(profile);
-        });
     }
 
     private registerReplayHandlers(profile: Profile) {
@@ -236,48 +252,28 @@ export class WebApp extends App {
     send(s: Socket, type: string, data: any) {
         s.emit(type, data);
     }
-
-    private registerHandlers(s: Socket, appid: string, mode: TMode) {
-        const profile = ConfigService.getProfile(mode);
-
-        if (Object.hasOwn(profile, 'view'))
-            apiserver.registerDataRequests(s, appid, mode);
-
-        if (Object.hasOwn(profile, 'trade'))
-            apiserver.registerTradeRequests(s, appid, mode);
-
-        if (Object.hasOwn(profile, 'admin'))
-            apiserver.registerAdminRequests(s, appid, mode);
-
-        apiserver.registerDisconnectionHandler(s, appid, mode);
-        this.registerAuthorizer(s, mode);
-    }
-
+    /*
+        private registerHandlers(s: Socket, appid: string, mode: TMode) {
+            const profile = ConfigService.getProfile(mode);
+    
+            if (Object.hasOwn(profile, 'view'))
+                apiserver.registerDataRequests(s, appid, mode);
+    
+            if (Object.hasOwn(profile, 'trade'))
+                apiserver.registerTradeRequests(s, appid, mode);
+    
+            if (Object.hasOwn(profile, 'admin'))
+                apiserver.registerAdminRequests(s, appid, mode);
+    
+            apiserver.registerDisconnectionHandler(s, appid, mode);
+            this.registerAuthorizer(s, mode);
+        }
+    */
     handleHttpRequest(req: IncomingMessage, res: ServerResponse) {
         if (req.url?.startsWith('/redirect'))
             this.handleContentRequest(req, res);
         else if (req.url?.startsWith('/api'))
             this.handleAPIRequest(req, res);
-    }
-
-    async tearDown() {
-        this.log("Shutting down .....................");
-        await ConfigService.getServiceByName('EVENTSERVICE').triggerImmediate('TEARDOWN');
-    }
-
-    private registerAuthorizer(s: Socket, mode: string) {
-        s.use(([eventName, ...args], next) => {
-            const implementedEvents = s.eventNames();
-
-            if (!implementedEvents.includes(eventName))
-                return next(new Error(`Unsupported event: ${eventName}`));
-
-            const auth = ConfigService.getServiceByName('AUTHSERVICE');
-            if (!auth.checkAccess(eventName, mode))
-                return next(new Error("Unauthorized access to admin resource"));
-
-            next();
-        });
     }
 
     private handleContentRequest(req: IncomingMessage, res: ServerResponse) {
@@ -337,5 +333,10 @@ export class WebApp extends App {
                 }
             });
         });
+    }
+
+    async tearDown() {
+        this.log("Shutting down .....................");
+        await ConfigService.getServiceByName('EVENTSERVICE').triggerImmediate('TEARDOWN');
     }
 }

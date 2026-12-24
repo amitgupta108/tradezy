@@ -82,14 +82,18 @@ export class StrategyManager extends UserService {
     }
 
     private createStrategy(instanceid: string, name: TStrategyName, symbol: string): Strategy | undefined {
-        if (name === STRATEGYNAMES.SLONLY || name === STRATEGYNAMES.INSTANTSL) {
-            const strategy = new AutoSL(instanceid, STRATEGYTYPES.ORDER, name, this);
-            strategy.init([symbol]);
-            this.strategies.set(strategy.instanceid, strategy);
-            this.symbolMap.get(symbol)?.push(strategy);
-            return strategy;
-        }
-        return;
+        let strategy: Strategy;
+        if (name === STRATEGYNAMES.SLONLY)
+            strategy = new AutoSL(instanceid, STRATEGYTYPES.ORDER, name, this);
+        else if (name === STRATEGYNAMES.INSTANTSL)
+            strategy = new InstantSL(instanceid, STRATEGYTYPES.ORDER, name, this);
+        else
+            return;
+
+        strategy.init([symbol]);
+        this.strategies.set(strategy.instanceid, strategy);
+        this.symbolMap.get(symbol)?.push(strategy);
+        return strategy;
     }
 
     async tearDown(): Promise<boolean> {

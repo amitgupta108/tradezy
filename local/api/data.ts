@@ -1,4 +1,5 @@
 import { Generic } from "../../common/generic.js";
+import type { KotakMarketDataLive } from "../broker/kotak/m_kotak_live.js";
 import type { ICICIMarketData } from "../broker/r_icici/m_icici.js";
 import type { AuthService } from "../service/auth/authservice.js";
 import { ConfigService } from "../service/config/configservice.js";
@@ -18,7 +19,7 @@ export class DataApi extends Generic {
     }
 
     async getHistory(symbol: string, startTime: number, endTime: number) {
-        const klv = ConfigService.getServiceByName('KOTAKLIVEVIEW') as any;
+        const klv = ConfigService.getServiceByName('KOTAKLIVEVIEW') as KotakMarketDataLive;
         return await klv.history(symbol, new Date(startTime).toISOString().split('T')[0], new Date(endTime).toISOString().split('T')[0]);
     }
 
@@ -51,7 +52,7 @@ export class UserDataApi extends Generic {
     subscribe(profile: Profile, symbols: string[]) {
         const feature = profile.mode === 'REPLAY' ? 'replay' : 'view' as TFeature;
         const viewprovider = ConfigService.getActiveServiceByMode(feature, profile.mode);
-        viewprovider.subsAction(profile.appid, symbols, 'subs');
+        viewprovider.subsAction(profile.appid, symbols, 'subs', false);
     }
 
     unsubscribe(profile: Profile, symbols: string[]) {

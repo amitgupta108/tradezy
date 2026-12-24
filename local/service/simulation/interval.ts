@@ -1,5 +1,4 @@
 import { Generic } from "../../../common/generic.js";
-import { Task } from "./task.js"
 
 export class IntervalClock extends Generic {
     static clocks = new Map<string, IntervalClock>();

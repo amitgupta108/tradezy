@@ -153,7 +153,7 @@ export class KotakNeoTradeService extends BrokerTradeServiceImpl {
             ordertype: order.prcTp === 'L' ? 'LMT' : 'MKT',
             symbol: this.scripstore.findScripByKey('tradingSymbol', order.trdSym).symbol,
             quantity: order.qty,
-            s_enabled: order.sc.startsWith(STRATEGYNAMES.SLONLY) ? true : false,
+            s_enabled: order.sc?.startsWith(STRATEGYNAMES.SLONLY) ? true : false,
             sub: {
                 orderid: order.nOrdNo,
                 lmt_price: order.prc,
@@ -202,28 +202,31 @@ export class KotakNeoTradeService extends BrokerTradeServiceImpl {
                 fp.cfBuyQty = Number(fp.cfBuyQty); fp.cfSellQty = Number(fp.cfSellQty);
 
                 return {
-                    pricedAt: fp.cfBuyAmt !== 0 ? fp.cfBuyAmt / fp.cfBuyQty : fp.cfSellAmt / fp.cfSellQty,
-                    filled_q: fp.cfBuyQty !== 0 ? fp.cfBuyQty : fp.cfSellQty,
-                    symbol: this.scripstore.findScripByKey('tradingSymbol', fp.trdSym).symbol,
                     action: fp.cfBuyQty > 0 ? 'B' : 'S',
                     ordertype: 'MKT',
                     state: 'COMPLETED',
                     product: 'NRML',
-                    quantity: fp.filled_q,
-                    exec_t: sod,
-                    orderid: String(sod),
-                    s_enabled: true,
-                    s_data: {
+                    quantity: fp.cfBuyQty !== 0 ? fp.cfBuyQty : fp.cfSellQty,
+                    symbol: this.scripstore.findScripByKey('tradingSymbol', fp.trdSym).symbol,
+                    exec: {
+                        pricedAt: fp.cfBuyAmt !== 0 ? fp.cfBuyAmt / fp.cfBuyQty : fp.cfSellAmt / fp.cfSellQty,
+                        filled_q: fp.cfBuyQty !== 0 ? fp.cfBuyQty : fp.cfSellQty,
+                        exec_t: sod
+                    },
+                    sub: {
+                        orderid: String(sod),
+                    },
+                    strg: {
                         instance: String(sod),
+                        type: STRATEGYTYPES.ORDER,
                         name: STRATEGYNAMES.OVERNIGHT,
-                        source: 'UNKNOWN',
-                        autosl: false
+                        source: 'UNKNOWN'
                     }
                 } as Order;
             });
     }
 
-    formatLivePosition(position) {
+    formatLivePosition(position: any) {
         const { actId: account, sym: ts, exSeg: ex_segment, prod: product_type, flBuyQty: buyq, flSellQty: sellq, buyAmt: buyAmt,
             sellAmt: sellAmt, posFlg: positionFlag, sqrFlg: squareoffFlag, lotSz: lot_size, multiplier: multiplier, hsUpTm: updateTime } = position;
         return { account, ts, ex_segment, product_type, buyq, sellq, buyAmt, sellAmt, positionFlag, squareoffFlag, lot_size, multiplier, updateTime };

@@ -20,8 +20,7 @@ export class KMDClient extends QuoteStreamingSocket {
         super.init();
         this.es?.createEvent('oc_reload', { type: 'interval', active: true, timeInMinutes: 5 } as IEvent);
         this.es?.addListener('oc_reload', () => {
-            if (this.isConnected)
-                this.reviewStrikes();
+            this.reviewStrikes();
         });
     }
 
@@ -100,12 +99,14 @@ export class KMDClient extends QuoteStreamingSocket {
     }
 
     private handleJSONResponse(parsed: any) {
-        if (parsed.message_code === 1119) {
+        if (parsed.message_code === 1117) {
             this.dividers = parsed.exchanges;
-            const symbols = Array.from(this.requestedSymbols.keys()).filter((k) => {
+            this.subsAction('TPAPP', Array.from(this.requestedSymbols.keys()), 'subs');
+            /*const symbols = Array.from(this.requestedSymbols.keys()).filter((k) => {
                 return !k.includes('#');
             });
             this.tokenizeNSubscribe(symbols, 'subs', true);
+            */
         }
         else if (parsed.message_code === 1109 && parsed.error_code === 0) {
             this.log('Parsed JSON message:', JSON.stringify(parsed));
@@ -157,8 +158,11 @@ export class KMDClient extends QuoteStreamingSocket {
         this.sendMessage(JSON.stringify(request));
     }
 
-    getSubsRequest(symbol: string): string | undefined {
-        return this.store?.getSubsRequest(this.provider, symbol);
+    getSubsRequest(symbol: string, filterSubs: boolean): string | undefined {
+        const token = this.store?.getSubsRequest(this.provider, symbol);
+        if (filterSubs && token && this.subscribedTokens.has(token))
+            return undefined;
+        return token;
     }
     /*
     private getOptionChain(options: StreamOptions) {

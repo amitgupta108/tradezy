@@ -3,7 +3,7 @@ import { BrokerService } from "../../../../common/service.js";
 import { KMDClient } from "../../../broker/clients/kmdsocket.js";
 import { ConfigService } from "../../config/configservice.js";
 import type { EventService } from "../../system/eventservice.js";
-import type { Order, Quote } from "../../../utils/types.js";
+import type { Order, ORDERSTATE, Quote } from "../../../utils/types.js";
 
 export class OrderEngine extends BrokerService {
     adapter?: KMDClient;
@@ -23,9 +23,12 @@ export class OrderEngine extends BrokerService {
             this.adapter.addListener('OPT', (q: Quote) => {
                 this.onQuotes(q);
             });
+            const ps = ConfigService.getServiceByName('PERSISTSERVICE');
+            const orders = await ps?.getData('CURRENT_ORDERS');
+            this.log(`Current orders ${orders?.length ?? 0}`);
             this.initialized = true;
         }
-        return this.initialized
+        return this.initialized;
     }
 
     getAllOrders(): Order[] {
@@ -33,11 +36,11 @@ export class OrderEngine extends BrokerService {
     }
 
     placeOrder(order: Order): Order {
-        order.state = 'OPENED';
+        order.state = ['LMT', 'MKT'].includes(order.ordertype) ? 'OPENED' : ['SL-LMT', 'SL-MKT'].includes(order.ordertype) ? 'AWAITED' : 'REJECTED';
         order.sub!.orderid = (this.next_orderid++).toString();
         this.orders.push(order);
 
-        const open = this.orders.filter((o) => o.state === 'OPENED');
+        const open = this.orders.filter((o) => ['OPENED', 'AWAITED'].includes(o.state));
         this.pendingSymbols = [...new Set(open.map((o) => o.symbol))];
 
         this.es?.emit('tp_order', order, this.name);
@@ -54,21 +57,27 @@ export class OrderEngine extends BrokerService {
 
     private onQuotes(quote: Quote) {
         if (this.pendingSymbols.includes(quote.symbol)) {
-            this.executeOrder(quote);
+            this.executeOrders(quote);
+            this.executeTriggers(quote);
         }
     }
 
-    private openOrders(symbol: string) {
-        return this.orders.filter(o => o.symbol === symbol && o.state === 'OPENED');
+    private filterOrders(symbol: string, state: ORDERSTATE) {
+        return this.orders.filter(o => o.symbol === symbol && o.state === state);
     }
 
-    private executeOrder(q: Quote) {
-        this.openOrders(q.symbol).forEach(order => {
+    private executeOrders(q: Quote) {
+        this.filterOrders(q.symbol, 'OPENED').forEach(order => {
             if (order.ordertype === 'MKT')
                 this.executeMktOrder(order, q);
             else if (order.ordertype === 'LMT')
                 this.executeLmtOrder(order, q);
-            else if (order.ordertype === 'SL-LMT')
+        });
+    }
+
+    private executeTriggers(q: Quote) {
+        this.filterOrders(q.symbol, 'AWAITED').forEach(order => {
+            if (order.ordertype === 'SL-LMT')
                 this.executeLMTSL(order, q);
             else if (order.ordertype === 'SL-MKT')
                 this.executeMKTSL(order, q);
@@ -92,16 +101,22 @@ export class OrderEngine extends BrokerService {
 
     private executeLMTSL(order: Order, q: any) {
         const price = order.action === 'B' ? q.bid[0].price : q.ask[0].price;
-        if (price > 0 && ((order.action === 'B' && price <= order.sub!.lmt_price!) || (order.action === 'S' && price >= order.sub!.lmt_price!))) {
-            this.trade(order, price);
+        if (price > 0 && ((order.action === 'B' && price >= order.sub!.trg_price!) || (order.action === 'S' && price <= order.sub!.trg_price!))) {
+            this.triggerSLOrder(order);
         }
     }
 
     private executeMKTSL(order: Order, q: any) {
         const price = order.action === 'B' ? q.bid[0].price : q.ask[0].price;
-        if (price > 0 && ((order.action === 'B' && price <= order.sub!.lmt_price!) || (order.action === 'S' && price >= order.sub!.lmt_price!))) {
-            this.trade(order, price);
+        if (price > 0 && ((order.action === 'B' && price >= order.sub!.trg_price!) || (order.action === 'S' && price <= order.sub!.trg_price!))) {
+            this.triggerSLOrder(order);
         }
+    }
+
+    private triggerSLOrder(order: Order) {
+        order.ordertype = order.ordertype === 'SL-LMT' ? 'LMT' : order.ordertype === 'SL-MKT' ? 'MKT' : 'INVALID';
+        if (order.ordertype !== 'INVALID')
+            order.state = 'OPENED';
     }
 
     private trade(order: Order, price: number) {
@@ -111,10 +126,14 @@ export class OrderEngine extends BrokerService {
             filled_q: order.quantity,
             exec_t: Date.now()
         };
+        const open = this.orders.filter((o) => ['OPENED', 'AWAITED'].includes(o.state));
+        this.pendingSymbols = [...new Set(open.map((o) => o.symbol))];
+
         this.es?.emit('tp_order', order, this.name);
     }
 
     async tearDown() {
-
+        const ps = ConfigService.getServiceByName('PERSISTSERVICE');
+        await ps?.setData('CURRENT_ORDERS', this.orders);
     }
 }
