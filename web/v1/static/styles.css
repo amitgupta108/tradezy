@@ -1,0 +1,547 @@
+:root {
+    --body-background: rgb(25, 18, 18);
+    --inside-border: #454444;
+    --disabled-forecolor: #6a6262;
+    --hover-seethrough: #6a626268;
+    --body-hover: #141313;
+    --element-forecolor: #f4f0f0;
+    --color-red: #c7372c;
+    --color-green: #2b8946;
+    --border-radius: 5px;
+}
+
+body {
+    font-family: Arial, sans-serif;
+    background-color: var(--body-background);
+    margin: 0;
+    padding: 0;
+}
+
+.top {
+    position: absolute;
+    display: flex;
+    gap: 6px;
+    width: 99.6%;
+    height: 98.5%;
+    border-radius: var(--border-radius);
+    background-color: var(--body-background);
+    margin: 6px;
+    min-width: 1350px;
+}
+
+.leftcontainer {
+    display: block;
+    border: 1px solid var(--element-background);
+    background-color: var(--body-background);
+    height: 99.2%;
+    width: 56%;
+    border-radius: var(--border-radius);
+    min-width: 450px;
+}
+
+.rightcontainer {
+    display: block;
+    background-color: var(--body-background);
+    border: 1px solid var(--element-background);
+    height: 99.2%;
+    width: 43%;
+    border-radius: var(--border-radius);
+    min-width: 300px;
+    min-height: 600px;
+}
+
+#timer {
+    height: 3.0%;
+    width: 99.6%;
+    display: flex;
+    padding: 1px;
+    align-items: center;
+    justify-content: center;
+    font-size: 14px;
+    gap: 6px;
+}
+
+.tab-content {
+    display: none;
+    width: 100%;
+    height: 36%;
+    background-color: var(--body-background);
+}
+
+.active {
+    display: flex;
+}
+
+.tabs {
+    display: flex;
+    cursor: pointer;
+    border-radius: var(--border-radius);
+    overflow: hidden;
+    height: 3.5%;
+    font-size: 13px;
+}
+
+.tab {
+    flex: content;
+    padding: 3px;
+    text-align: center;
+    color: var(--element-forecolor);
+    background-color: var(--element-background);
+    transition: background-color 0.3s;
+    justify-content: center;
+    display: flex;
+    gap: 10px;
+    border-color: 1px solid var(--inside-border);
+    vertical-align: middle;
+    font-size: 13px;
+}
+
+.active-tab {
+    background-color: var(--element-hover);
+}
+
+.tab:hover {
+    background-color: var(--element-hover);
+}
+
+.inert-tab {
+    background-color: var(--element-hover);
+    cursor: default;
+}
+
+#positions_div {
+    width: 100%;
+    height: 53%;
+    border-radius: var(--border-radius);
+    display: flex;
+    overflow: hidden;
+}
+
+#bottomPanel {
+    display: flex;
+    border: 1px solid var(--element-background);
+    width: 99.2%;
+    height: 3.3%;
+    border-radius: var(--border-radius);
+    justify-content: space-between;
+    padding: 2px;
+    vertical-align: middle;
+}
+
+#bottomPLPanel {
+    display: flex;
+    padding: 2px;
+    vertical-align: middle;
+    justify-content: space-around;
+    width: 49%;
+}
+
+label {
+    color: var(--element-forecolor);
+    font-size: 13px;
+    vertical-align: middle;
+    justify-items: center;
+    justify-content: center;
+    padding: 2px;
+}
+
+.clickable {
+    cursor: pointer;
+    color: var(--element-forecolor);
+    border-radius: var(--border-radius);
+    background-color: rgba(65, 63, 63, 0.281);
+    font-size: 12px;
+    vertical-align: middle;
+    align-items: center;
+    padding: 3px;
+    min-width: 30px;
+}
+
+table {
+    background-color: var(--body-background);
+    border: 0.5px solid var(--inside-border);
+    border-radius: var(--border-radius);
+    color: var(--element-forecolor);
+    width: 100%;
+    height: 100%;
+    border: 0px;
+    padding: 0px;
+    border-collapse: collapse;
+    overflow: hidden;
+}
+
+tr {
+    overflow: hidden;
+}
+
+.tr_straight {
+    display: flex;
+    overflow: hidden;
+}
+
+.tr_reverse {
+    display: flex;
+    overflow: hidden;
+    flex-direction: row-reverse;
+}
+
+tr:hover {
+    background-color: var(--body-hover);
+}
+
+th {
+    background-color: var(--element-background);
+    color: var(--element-forecolor);
+    text-align: center;
+    border: 1px solid var(--inside-border);
+    font-size: 13px;
+    overflow: hidden;
+    padding: 2px;
+}
+
+td {
+    text-align: center;
+    align-items: center;
+    vertical-align: middle;
+    border: 0.5px solid var(--inside-border);
+    font-size: 13px;
+    padding: 3px;
+    height: 18px;
+    flex: 1;
+}
+
+button {
+    background-color: var(--element-background);
+    border: 0px;
+    color: var(--element-forecolor);
+    padding: 4px 4px;
+    border-radius: var(--border-radius);
+    cursor: pointer;
+    font-size: 13px;
+}
+
+button:not(:disabled):hover {
+    background-color: var(--element-hover);
+}
+
+button:disabled {
+    color: var(--disabled-forecolor);
+    cursor: not-allowed;
+}
+
+.smallbutton {
+    width: 18px;
+    height: 18px;
+    background-color: var(--element-forecolor);
+    border: 1px solid var(--inside-border);
+    border-radius: var(--border-radius);
+    font-size: 12px;
+    transition: all .2s ease-in-out;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 1px;
+    cursor: pointer;
+}
+
+.smallbutton.order {
+    color: #0e63e3;
+    border-color: #0e63e3;
+}
+
+.smallbutton.order:hover {
+    background-color: var(--element-forecolor);
+}
+
+.smallbutton.buy {
+    color: var(--color-green);
+    border-color: var(--color-green);
+}
+
+.smallbutton.buy:hover {
+    background-color: var(--element-forecolor);
+}
+
+.smallbutton.sell {
+    color: var(--color-red);
+    border-color: var(--color-red);
+}
+
+.smallbutton.sell:hover {
+    background-color: var(--element-forecolor);
+}
+
+.icon {
+    border-radius: 2px;
+    font-size: 12px;
+    margin-right: 5px;
+    transition: all .2s ease-in-out;
+    align-items: center;
+    justify-content: center;
+    padding: 1px;
+}
+
+.icon.buy {
+    color: var(--color-green);
+    border-color: var(--color-green);
+}
+
+.icon.sell {
+    color: var(--color-red);
+    border-color: var(--color-red);
+}
+
+select {
+    height: 24px;
+    padding: 2px;
+    border: 1px solid var(--element-background);
+    border-radius: var(--border-radius);
+    ;
+    background-color: var(--body-background);
+    color: var(--element-forecolor);
+    font-size: 12px;
+    transition: border-color 0.3s;
+}
+
+select.buy {
+    border: 1px solid var(--color-green);
+}
+
+select.sell {
+    border: 1px solid var(--color-red);
+}
+
+select:hover {
+    border-color: var(--border-color);
+}
+
+.hover-cell {
+    position: relative;
+}
+
+.hover-content {
+    display: none;
+    /* 2. Hides the div by default. */
+    position: absolute;
+    /* 3. Positions the div relative to its parent .hover-cell. */
+    top: 10%;
+    /* Adjust positioning as needed */
+    left: 5%;
+    /* Positions the div to the right of the cell */
+    z-index: 200;
+    /* 4. Ensures the div appears above other content. */
+    height: 18px;
+    width: 90%;
+    justify-items: stretch;
+}
+
+.hover-cell:hover .hover-content {
+    display: flex;
+    justify-content: space-evenly;
+}
+
+.orderwindow {
+    position: fixed;
+    font-size: 12px;
+    top: 24px;
+    left: 450px;
+    width: 430px;
+    z-index: 200;
+    display: none;
+    border-radius: var(--border-radius);
+    padding: 3px;
+    overflow: auto;
+}
+
+.orderwindow.buy {
+    background-color: var(--color-green);
+}
+
+.orderwindow.sell {
+    background-color: var(--color-red);
+}
+
+.orderwindow.multi {
+    background-color: rgb(91, 90, 90);
+}
+
+.order-row-modify {
+    background-color: var(--body-hover) !important;
+}
+
+.close-btn {
+    float: right;
+    cursor: pointer;
+    font-size: 14px;
+    margin-left: 5px;
+    margin-right: 5px;
+    color: var(--element-forecolor);
+}
+
+.trade-buttons {
+    display: flex;
+}
+
+.florderlist {
+    position: absolute;
+    top: 50px;
+    left: 100px;
+    width: 250px;
+    z-index: 100;
+    border-radius: var(--border-radius);
+    box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
+    transition: opacity 1.0s ease-in-out, transform 1.0s ease-in-out;
+    transform: translateY(-20px);
+    /* Optional: add a slight slide-in effect */
+    background-color: rgb(91, 90, 90);
+}
+
+.orderlist-td {
+    padding: 2px;
+    text-align: center;
+    font-size: 13px;
+    color: var(--element-forecolor);
+    background-color: rgb(91, 90, 90);
+    vertical-align: middle;
+}
+
+/* Container for the switch */
+.switch {
+    position: relative;
+    display: block;
+    width: 25px;
+    height: 10px;
+}
+
+/* Hide default checkbox */
+.switch input {
+    opacity: 0;
+    width: 0;
+    height: 0;
+}
+
+/* The slider track */
+.slider {
+    position: absolute;
+    cursor: pointer;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background-color: var(--disabled-forecolor);
+    transition: .4s;
+    border-radius: 6px;
+}
+
+/* The sliding knob */
+.slider:before {
+    position: absolute;
+    content: "";
+    height: 12px;
+    width: 12px;
+    left: 1px;
+    bottom: 1px;
+    background-color: white;
+    transition: .3s;
+    border-radius: 50%;
+}
+
+input:checked+.slider {
+    background-color: var(--element-background);
+}
+
+input:checked+.slider:before {
+    transform: translateX(14px);
+}
+
+.hover-row {
+    position: relative;
+    padding: 3px;
+}
+
+.hover-row-content {
+    position: absolute;
+    top: 0px;
+    left: 28px;
+    width: 45%;
+    z-index: 200;
+    height: 100%;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    backdrop-filter: blur(0.5px);
+    box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.37);
+    background-color: var(--hover-seethrough);
+}
+
+.hover-row:hover .hover-row-content {
+    display: flex;
+}
+
+.delete-btn {
+    pointer-events: auto;
+    cursor: pointer;
+    margin-right: 10px;
+    opacity: 1;
+}
+
+.orderlist-row-overlay {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    z-index: 200;
+    height: 100%;
+    display: none;
+    gap: 10px;
+    align-items: end;
+    justify-content: end;
+    vertical-align: middle;
+    backdrop-filter: blur(0.3px);
+    box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.37);
+    background-color: var(--hover-seethrough);
+}
+
+.row-highlight {
+    background-color: rgba(189, 183, 107, 0.618);
+}
+
+.barely-raised-btn {
+    /* Reset default styles */
+    background-color: var(--element-background);
+    border: 0.5px solid var(--disabled-forecolor);
+
+    /* Typography */
+    padding: 5px 6px;
+    font-size: 12px;
+    color: var(--element-forecolor);
+    cursor: pointer;
+
+    /* Rounded corners */
+    border-radius: var(--border-radius);
+    /* The "Barely Raised" Effects */
+    box-shadow:
+        0 1px 2px 0 rgba(0, 0, 0, 0.05),
+        /* Subtle shadow underneath */
+        inset 0 1px 0 0 rgba(255, 255, 255, 0.5);
+    /* Inner top highlight */
+
+    /* Smooth transition for hover/click states */
+    transition: all 0.2s ease-in-out;
+}
+
+/* Slight hover elevation */
+.barely-raised-btn:hover {
+    box-shadow:
+        0 4px 6px -1px rgba(0, 0, 0, 0.1),
+        0 2px 4px -1px rgba(0, 0, 0, 0.06),
+        inset 0 1px 0 0 rgba(255, 255, 255, 0.5);
+}
+
+/* Pressed state to make it sink slightly */
+.barely-raised-btn:active {
+    transform: translateY(1px);
+    box-shadow:
+        inset 0 1px 2px 0 rgba(0, 0, 0, 0.1),
+        inset 0 1px 0 0 rgba(255, 255, 255, 0.5);
+}
