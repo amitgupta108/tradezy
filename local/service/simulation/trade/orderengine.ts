@@ -13,7 +13,7 @@ export class OrderEngine extends BrokerService {
     next_orderid: number = 100000;
 
     constructor(name: string) {
-        super(name)
+        super(name);
     }
 
     async init(): Promise<boolean> {
@@ -31,7 +31,7 @@ export class OrderEngine extends BrokerService {
             this.log(`Current orders ${orders?.length ?? 0}`);
             this.initialized = true;
         }
-        return this.initialized;
+        return Promise.resolve(this.initialized);
     }
 
     getAllOrders(): Order[] {

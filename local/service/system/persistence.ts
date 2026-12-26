@@ -23,7 +23,7 @@ export class PersistenceService extends SystemService {
         return await this.store.put(key, value);
     }
 
-    getData(key: string) {
+    getData(key: string): any | undefined {
         const data = this.store.get(key);
         if (data !== undefined)
             return JSON.parse(data);

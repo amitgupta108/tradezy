@@ -15,7 +15,7 @@ import type { EventService } from '../local/service/system/eventservice.js';
 
 export class WebApp extends App {
     apiHandler?: (req: IncomingMessage, res: ServerResponse) => void;
-    es?: EventService
+    es?: EventService;
     server?: SocketIO;
     dataApi?: DataApi;
     userdataApi?: UserDataApi;
@@ -34,7 +34,7 @@ export class WebApp extends App {
             "NIFTY",
             "CRUDEOIL"
         ]
-    }
+    };
 
     constructor(name: string) {
         super(name);
@@ -99,6 +99,9 @@ export class WebApp extends App {
 
         //streamer.addToUserMap(appid, { socket: s, mode: mode });
         //this.registerHandlers(s, appid, mode);
+
+        const expiries = this.dataApi!.getExpiries({ stockCode: 'NIFTY' });
+        this.send(s, 'expiries', expiries.slice(0, 3));
 
         s.on("error", (err) => {
             this.error(`[Global Error]  Socket ${s.id}:`, err.message);
@@ -235,7 +238,7 @@ export class WebApp extends App {
 
         s.on('cancelorder', async (msg: any) => {
             const response = await this.tradeApi!.cancelOrder(profile, msg.orderid);
-            this.log('update order ' + msg.action + ' ' + response.status + ' ' + (response.emsg ?? response.orderid))
+            this.log('update order ' + msg.action + ' ' + response.status + ' ' + (response.emsg ?? response.orderid));
         });
     }
 
@@ -303,19 +306,19 @@ export class WebApp extends App {
         else {
             let wrapper: any;
             if (req.url === '/api/value' && req.method === 'POST') {
-                const jsonbody = await this.getRequestBody(req) as { provider: string };
+                const jsonbody = await this.getRequestBody(req) as { provider: string; };
                 wrapper = await this.dataApi?.getValues(jsonbody?.provider);
             }
             else if (req.url === '/api/scrips' && req.method === 'POST') {
-                const jsonbody = await this.getRequestBody(req) as { filters: any };
+                const jsonbody = await this.getRequestBody(req) as { filters: any; };
                 wrapper = await this.dataApi?.getScrips(jsonbody?.filters);
             }
             else if (req.url === '/api/history' && req.method === 'POST') {
-                const jsonbody = await this.getRequestBody(req) as { request: any };
+                const jsonbody = await this.getRequestBody(req) as { request: any; };
                 wrapper = await this.dataApi?.getHistory(jsonbody?.request?.symbol, jsonbody?.request?.startTime, jsonbody?.request?.endTime);
             }
             else if (req.url === '/api/expiries' && req.method === 'POST') {
-                const jsonbody = await this.getRequestBody(req) as { options: any };
+                const jsonbody = await this.getRequestBody(req) as { options: any; };
                 wrapper = await this.dataApi?.getExpiries(jsonbody?.options);
             }
             res.writeHead(200);

@@ -3,7 +3,7 @@ import { STOCKCODES, tp_services, modes, providers } from '../utils/constants.js
 
 export const services = { ...tp_services } as const;
 export type TServiceKey = keyof typeof services;
-export type TServiceMeta = keyof (typeof services)[TServiceKey] & { ref?: any };
+export type TServiceMeta = keyof (typeof services)[TServiceKey] & { ref?: any; };
 
 export type TFeature = keyof typeof providers;
 export type TMode = keyof typeof modes;
@@ -50,8 +50,8 @@ export interface IExpiries {
 }
 
 export type TExpiriesSet = {
-    [k in (typeof STOCKCODES)[number]]: IExpiries;
-}
+    [k in (typeof STOCKCODES)[number]]?: IExpiries;
+};
 
 export interface Quote {
     symbol: string;
@@ -77,12 +77,12 @@ export interface Scrip {
     strike?: string;
     call?: boolean;
     type?: scriptype;
-    provider?: provider
+    provider?: provider;
 }
 
 export type TScripSet = {
     [k in (typeof STOCKCODES)[number]]: Scrip;
-}
+};
 
 export interface QuoteRequest {
     appid: string;
@@ -121,9 +121,9 @@ export type Order = {
         filled_q?: number;
         pricedAt?: number;
         exec_t?: number;
-    }
+    };
     strg?: StrategyData;
-}
+};
 
 export interface StrategyData {
     source?: SOURCE;
