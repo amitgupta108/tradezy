@@ -1,67 +1,79 @@
-import { ConfigService } from "./configservice.js";
-import type { IExpiries, TExpiriesSet } from '../../utils/types.js';
-import { EXCHANGES, STOCKCODES, FUT_EXPIRIES } from "../../utils/constants.js";
-import { KotakAdapter } from "../../broker/clients/kotakadapter.js";
 import { UserService } from "../../../common/service.js";
+import { ConfigService } from "./configservice.js";
+import { EventService } from "../system/eventservice.js";
 import { PersistenceService } from "../system/persistence.js";
+import { KotakAdapter } from "../../broker/clients/kotakadapter.js";
+import { EXCHANGES, STOCKCODES } from "../../utils/constants.js";
+import type { IExpiries, TExpiriesSet } from '../../utils/types.js';
 
 export class Configurations extends UserService {
-    expiries: TExpiriesSet = {
-        'NIFTY': { 'FUTURES': [], 'OPTIONS': [] } as IExpiries,
-        'CRUDEOIL': { 'FUTURES': [], 'OPTIONS': [] } as IExpiries
-    };
-    ps: any;
-    marketTimings: any;
+    expiries: TExpiriesSet;
+    es?: EventService;
+    ps?: PersistenceService;
+    adapter?: KotakAdapter;
+    marketTimings = {
+        'nse_fo': [[9, 15], [15, 30]],
+        'nse_cm': [[9, 15], [15, 30]],
+        'mcx_fo': [[9, 0], [23, 50]],
+    } as const;
+    types = ['expiries', 'quotes'];
 
     constructor() {
         super('CONFIGURATIONS');
-        this.marketTimings = {
-            'nse_fo': [[9, 15], [15, 30]],
-            'nse_cm': [[9, 15], [15, 30]],
-            'mcx_fo': [[9, 0], [23, 50]],
+        this.expiries = {};
+        for (const stockCode of STOCKCODES)
+            this.expiries[stockCode] = { 'FUTURES': ['01JAN70'], 'OPTIONS': ['01JAN70'] };
+    }
+
+    async init(): Promise<boolean> {
+        if (!this.initialized) {
+            this.es = ConfigService.getServiceByName('EVENTSERVICE') as unknown as EventService;
+            this.es.addListener('TEARDOWN', async () => {
+                return await this.tearDown();
+            });
+
+            this.ps = ConfigService.getServiceByName('PERSISTSERVICE') as PersistenceService;
+            for (const stockCode of STOCKCODES) {
+                for (const type of ['FUTURES', 'OPTIONS']) {
+                    const storedExpiries = this.ps.getData(`EXPIRIES_${stockCode}_${type}'`) || [];
+                    if (storedExpiries[0] && Date.now() > (new Date(storedExpiries[0]).getTime() + 16 * 60 * 60 * 1000))
+                        this.expiries[stockCode]![type] = storedExpiries.slice(1);
+                }
+            }
+            this.adapter = await KotakAdapter.getInstance() as any as KotakAdapter;
+            this.adapter.addListener('connection', async (isConnected: boolean) => {
+                if (isConnected)
+                    this.loadConfigurations();
+            });
+            this.initialized = true;
+        }
+        return this.initialized;
+    }
+
+    private async loadConfigurations() {
+        try {
+            for (const stockCode of STOCKCODES) {
+                for (const type of ['FUTURES', 'OPTIONS']) {
+                    if (!this.expiries[stockCode]![type] || this.expiries[stockCode]![type]!.length < 2)
+                        await this.loadExpiries(stockCode, type);
+                }
+            }
+        } catch (e: any) {
+            this.error(`Error loading expiries: ${e.stack}`);
         }
     }
 
-    async init(): Promise<{ status: string }> {
-        return new Promise(async (resolve, reject) => {
-            try {
-                this.ps = ConfigService.getServiceByName('PERSISTSERVICE') as PersistenceService;
-                for (const stock of STOCKCODES) {
-                    for (const type of ['FUTURES', 'OPTIONS']) {
-                        this.expiries[stock][type] = await this.loadExpiries(stock, type);
-                    }
-                }
-                resolve({ status: 'success' });
-            } catch (e) {
-                reject(e);
-            }
-        });
-    }
-
     private async loadExpiries(stockCode: string, type: string) {
-        this.expiries[stockCode][type] = this.ps.getData(`EXPIRIES_${stockCode}_${type}'`) as string[];
-
-        let dates: string[] | undefined;
-        if (!this.expiries[stockCode][type] || this.expiries[stockCode][type].length < 2)
-            dates = await this.fetchExpiries(stockCode, type) as string[]
-        else if (Date.now() > (new Date(this.expiries[stockCode][type][0]).getTime() + 16 * 60 * 60 * 1000))
-            dates?.shift();
-
-        if (dates && dates.length > 0)
-            this.persistExpiries(stockCode, type, dates);
-
-        return this.expiries[stockCode][type];
-    }
-
-    private async persistExpiries(stockCode: string, type: string, dates: string[]) {
-        this.expiries[stockCode][type] = dates;
-        this.ps.setData(`EXPIRIES_${stockCode}_${type}`, dates);
+        let dates = await this.fetchExpiries(stockCode, type) as string[];
+        if (dates && dates.length > 0) {
+            this.expiries[stockCode][type] = dates;
+            await this.persistExpiries(stockCode, type, dates);
+        }
     }
 
     private async fetchExpiries(stockCode: string, type: string): Promise<string[]> {
-        const adapter = await KotakAdapter.getInstance() as any as KotakAdapter;
-        if (adapter.isConnected) {
-            const response = await adapter.get('expiries', {
+        if (this.adapter?.isConnected) {
+            const response = await this.adapter?.get('expiries', {
                 exchange: EXCHANGES[stockCode], underlying: stockCode,
                 instrument_type: type === 'FUTURES' ? 'fut' : 'option'
             });
@@ -72,11 +84,13 @@ export class Configurations extends UserService {
         return [];
     }
 
-    async getExpiries(stockCode: string, type: string = 'OPTIONS') {
-        if (this.expiries[stockCode] && this.expiries[stockCode][type]?.length >= 2)
-            return this.expiries[stockCode][type];
-        else
-            return await this.loadExpiries(stockCode, type);
+    private async persistExpiries(stockCode: string, type: string, dates: string[]) {
+        this.expiries[stockCode][type] = dates;
+        await this.ps?.setData(`EXPIRIES_${stockCode}_${type}`, dates);
+    }
+
+    getExpiries(stockCode: string, type: string = 'OPTIONS') {
+        return this.expiries[stockCode][type] ?? [];
     }
 
     isMarketOpen(stockCode: string): boolean {
@@ -97,7 +111,7 @@ export class Configurations extends UserService {
         return false;
     }
 
-    async tearDown(): Promise<any> {
-        return true;
+    async tearDown(): Promise<boolean> {
+        return Promise.resolve(true);
     }
 }

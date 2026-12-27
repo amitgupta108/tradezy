@@ -17,6 +17,7 @@ export class KotakAdapter extends TPAdapter {
             this.isConnected = true;
         }
         this.log(`status: [${this.provider}-${this.isConnected}]`);
+        this.eventer.emit('connection', this.isConnected);
         return this.isConnected;
     }
 
@@ -74,7 +75,7 @@ export class KotakAdapter extends TPAdapter {
         const options = {
             method: 'GET',
             headers: headers
-        }
+        };
         return fetch(api_url, options as RequestInit);
     }
 }

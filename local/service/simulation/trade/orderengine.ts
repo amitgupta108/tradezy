@@ -13,22 +13,25 @@ export class OrderEngine extends BrokerService {
     next_orderid: number = 100000;
 
     constructor(name: string) {
-        super(name)
+        super(name);
     }
 
     async init(): Promise<boolean> {
         if (!this.initialized) {
-            this.es = ConfigService.getServiceByName('EVENTSERVICE');
+            this.es = ConfigService.getServiceByName('EVENTSERVICE') as unknown as EventService;
+            this.es.addListener('TEARDOWN', async () => {
+                return await this.tearDown();
+            });
             this.adapter = await KMDClient.getInstance() as unknown as KMDClient;
             this.adapter.addListener('OPT', (q: Quote) => {
                 this.onQuotes(q);
             });
             const ps = ConfigService.getServiceByName('PERSISTSERVICE');
-            const orders = await ps?.getData('CURRENT_ORDERS');
+            const orders = ps?.getData('CURRENT_ORDERS');
             this.log(`Current orders ${orders?.length ?? 0}`);
             this.initialized = true;
         }
-        return this.initialized;
+        return Promise.resolve(this.initialized);
     }
 
     getAllOrders(): Order[] {
@@ -37,7 +40,8 @@ export class OrderEngine extends BrokerService {
 
     placeOrder(order: Order): Order {
         order.state = ['LMT', 'MKT'].includes(order.ordertype) ? 'OPENED' : ['SL-LMT', 'SL-MKT'].includes(order.ordertype) ? 'AWAITED' : 'REJECTED';
-        order.sub!.orderid = (this.next_orderid++).toString();
+        if (order.sub!.orderid === undefined)
+            order.sub!.orderid = (this.next_orderid++).toString();
         this.orders.push(order);
 
         const open = this.orders.filter((o) => ['OPENED', 'AWAITED'].includes(o.state));
@@ -116,7 +120,7 @@ export class OrderEngine extends BrokerService {
     private triggerSLOrder(order: Order) {
         order.ordertype = order.ordertype === 'SL-LMT' ? 'LMT' : order.ordertype === 'SL-MKT' ? 'MKT' : 'INVALID';
         if (order.ordertype !== 'INVALID')
-            order.state = 'OPENED';
+            this.placeOrder(order);
     }
 
     private trade(order: Order, price: number) {
@@ -132,8 +136,9 @@ export class OrderEngine extends BrokerService {
         this.es?.emit('tp_order', order, this.name);
     }
 
-    async tearDown() {
+    async tearDown(): Promise<boolean> {
         const ps = ConfigService.getServiceByName('PERSISTSERVICE');
         await ps?.setData('CURRENT_ORDERS', this.orders);
+        return true;
     }
 }

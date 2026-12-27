@@ -13,7 +13,7 @@ export class DataApi extends Generic {
         super('DATAAPI');
     }
 
-    async getExpiries(options: any) {
+    getExpiries(options: any): string[] {
         const config = ConfigService.getServiceByName('CONFIGURATIONS') as Configurations;
         return config.getExpiries(options?.stockCode, options?.type);
     }

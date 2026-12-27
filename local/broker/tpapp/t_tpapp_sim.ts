@@ -42,7 +42,7 @@ export class TPTradeSimulator extends BrokerTradeServiceImpl {
     }
 
     handleOrderNotify(type: string = 'LIVE', order: Order): Order | undefined {
-        if (['OPENED', 'COMPLETED', 'REJECTED', 'CANCELLED'].includes(order.state)) {
+        if (['AWAITED', 'OPENED', 'COMPLETED', 'REJECTED', 'CANCELLED'].includes(order.state)) {
             const formattedlive = this.formatOrder(order);
             const found = this.findLocalMatch(formattedlive);
             if (found)
