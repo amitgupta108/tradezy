@@ -35,9 +35,12 @@ export class Configurations extends UserService {
             this.ps = ConfigService.getServiceByName('PERSISTSERVICE') as PersistenceService;
             for (const stockCode of STOCKCODES) {
                 for (const type of ['FUTURES', 'OPTIONS']) {
-                    const storedExpiries = this.ps.getData(`EXPIRIES_${stockCode}_${type}'`) || [];
-                    if (storedExpiries[0] && Date.now() > (new Date(storedExpiries[0]).getTime() + 16 * 60 * 60 * 1000))
-                        this.expiries[stockCode]![type] = storedExpiries.slice(1);
+                    const storedExpiries = this.ps.getData(`EXPIRIES_${stockCode}_${type}`);
+                    if (storedExpiries.length > 0) {
+                        this.expiries[stockCode]![type] = storedExpiries;
+                        if (Date.now() > (new Date(storedExpiries[0]!).getTime() + 16 * 60 * 60 * 1000))
+                            this.expiries[stockCode]![type] = storedExpiries.slice(1);
+                    }
                 }
             }
             this.adapter = await KotakAdapter.getInstance() as any as KotakAdapter;

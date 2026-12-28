@@ -6,6 +6,7 @@ import type { TStrategyName, TStrategyState, TStrategyType, StrategyParams } fro
 
 type TExecVars = {
     SYMBOL: string,
+    STAGE: number,
     POS_OPEN: Order,
     SIGN: number,
     MUL_TYPE: number,

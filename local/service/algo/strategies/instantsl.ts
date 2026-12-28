@@ -22,29 +22,29 @@ export class InstantSL extends Strategy {
         this.params = params;
         this.execVars['MUL_TYPE'] = params.unit === EVALUNITS.POINTS ? 1 : params.unit === EVALUNITS.PERCENT ? 0.01 : 0;
         this.execVars['VALUE'] = params.value;
+        this.execVars['STAGE'] = 0;
         this.state = STRATEGYSTATES.DEPLOYED;
     }
 
     onOrder(order: Order) {
-        if (this.state !== STRATEGYSTATES.DEPLOYED || !this.symbols?.includes(order.symbol))
-            return;
-
-        if (order.state === 'COMPLETED') {
-            if (!this.execVars['ORD_SL']) {
-                this.state = STRATEGYSTATES.DEPLOYED;
-                this.slOrder(order);
-                this.manager.notifyUpdate(this.instanceid, this.state);
+        if (this.symbols?.includes(order.symbol) && this.state === STRATEGYSTATES.DEPLOYED) {
+            if (order.state === 'OPENED') {
+                if (this.execVars['STAGE'] === 0) {
+                    this.execVars['ORD_SL'] = order;
+                    this.execVars['STAGE'] = 1;
+                }
             }
-            else if (this.execVars['ORD_SL'].sub!.orderid! === order.sub!.orderid!) {
-                this.execVars['POS_CLOSE'] = order;
-                this.state = STRATEGYSTATES.COMPLETED;
-                this.manager.notifyUpdate(this.instanceid, this.state);
-            }
-        }
-        else if (order.state === 'OPENED') {
-            if (this.state === STRATEGYSTATES.DEPLOYED && order.strg?.instance === this.instanceid) {
-                this.execVars['ORD_SL'] = order;
-                this.log("Open SL Order - " + order.sub!.orderid!)
+            else if (order.state === 'COMPLETED') {
+                if (this.execVars['STAGE'] === 1) {
+                    this.execVars['STAGE'] = 2;
+                    this.slOrder(order);
+                    this.manager.notifyUpdate(this.instanceid, this.state);
+                }
+                else if (this.execVars['STAGE'] === 2) {
+                    this.execVars['ORD_SL'] = order;
+                    this.state = STRATEGYSTATES.COMPLETED;
+                    this.manager.notifyUpdate(this.instanceid, this.state);
+                }
             }
         }
     }
@@ -54,6 +54,7 @@ export class InstantSL extends Strategy {
     }
 
     private slOrder(order: Order) {
+        this.execVars['SIGN'] = (order.action === 'B') ? -1 : 1;
         let trg_price = order.exec!.pricedAt! + ((this.execVars['MUL_TYPE'] * this.execVars['VALUE']) * this.execVars['SIGN']);
         let lmt_price = trg_price + ((this.execVars['MUL_TYPE'] * this.execVars['VALUE']) * this.execVars['SIGN']);
 
@@ -77,7 +78,7 @@ export class InstantSL extends Strategy {
                 instance: this.instanceid,
                 state: STRATEGYSTATES.DEPLOYED,
             }
-        }
+        };
         this.execVars['ORD_SL'] = newOrder;
         this.manager.sendMessage('new_order', newOrder);
     }

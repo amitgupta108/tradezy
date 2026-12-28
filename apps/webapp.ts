@@ -100,8 +100,8 @@ export class WebApp extends App {
         //streamer.addToUserMap(appid, { socket: s, mode: mode });
         //this.registerHandlers(s, appid, mode);
 
-        const expiries = this.dataApi!.getExpiries({ stockCode: 'NIFTY' });
-        this.send(s, 'expiries', expiries.slice(0, 3));
+        //const expiries = this.dataApi!.getExpiries({ stockCode: 'NIFTY' });
+        //this.send(s, 'expiries', expiries.slice(0, 3));
 
         s.on("error", (err) => {
             this.error(`[Global Error]  Socket ${s.id}:`, err.message);
@@ -164,7 +164,7 @@ export class WebApp extends App {
         });
 
         s.on('expiries', async (stockCode: string) => {
-            this.send(s, 'expiries', await this.dataApi!.getExpiries({ stockCode: stockCode }));
+            this.send(s, 'expiries', this.dataApi!.getExpiries({ stockCode: stockCode }));
         });
     }
 
@@ -199,7 +199,6 @@ export class WebApp extends App {
         s.on('unsubscribev2', (symbols: string[]) => {
             this.userdataApi!.unsubscribe(profile, symbols);
         });
-
     }
 
     private registerViewHandlers(profile: Profile) {
