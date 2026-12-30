@@ -10,30 +10,29 @@ type TExecVars = {
     POS_OPEN: Order,
     SIGN: number,
     MUL_TYPE: number,
-    VALUE: number
-}
+    VALUE: number;
+};
 export abstract class Strategy extends Generic {
     manager: StrategyManager;
     instanceid: string;
     sName: TStrategyName;
-    type: TStrategyType;
     state: TStrategyState;
     symbols?: string[];
     params?: StrategyParams;
-    orders = new Map<string, Order>()
+    orders = new Map<string, Order>();
     execVars = {} as TExecVars;
 
-    constructor(instanceid: string, type: TStrategyType, name: TStrategyName, parent: StrategyManager) {
+    constructor(instanceid: string, name: TStrategyName, parent: StrategyManager) {
         super(instanceid);
         this.instanceid = instanceid;
         this.manager = parent;
         this.sName = name;
-        this.type = type;
         this.state = STRATEGYSTATES.NEW;
     }
-
-    abstract init(symbols: string[]): void;
-    abstract run(params: StrategyParams): void;
+    
+    abstract init(order: Order): void;
+    abstract run(): void;
     abstract onOrder(order: Order): void;
     abstract onQuote(quote: Quote): void;
-}
+    abstract modify(key: string, value: number): string;
+} 

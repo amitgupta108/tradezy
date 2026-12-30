@@ -1,10 +1,8 @@
 import { STRATEGYNAMES, STRATEGYSTATES, STRATEGYTYPES } from "./types.js";
-import { SLONLY_DEFAULT_PARAMS } from './constants.js';
 import { Strategy } from './strategies/strategy.js';
-import { AutoSL } from './strategies/autosl.js';
 import { InstantSL } from './strategies/instantsl.js';
 import type { Order, Quote } from "../../utils/types.js";
-import type { TStrategyName, TStrategyState, TStrategyType } from "./types.js";
+import type { TStrategyType } from "./types.js";
 import { UserService } from "../../../common/service.js";
 import { ConfigService } from "../config/configservice.js";
 import { AlgoInterface } from "./algointerface.js";
@@ -12,7 +10,6 @@ import { AlgoInterface } from "./algointerface.js";
 export class StrategyManager extends UserService {
     appinterface?: AlgoInterface;
     strategies: Map<string, Strategy> = new Map();
-    symbolMap = new Map<string, Strategy[]>();
     activetypes: TStrategyType[] = [STRATEGYTYPES.ORDER];
 
     constructor(name: string) {
@@ -39,19 +36,16 @@ export class StrategyManager extends UserService {
         this.appinterface!.eventer!.emit(eventName, message);
     }
 
-    notifyUpdate(instanceid: string, state: TStrategyState) {
+    notifyState(instanceid: string) {
         const strategy = this.strategies.get(instanceid);
+        if (strategy) 
+            this.log(`Strategy ${instanceid} updated to state ${strategy.state}`);
+    }
 
-        if (strategy) {
-            for (const s of strategy.symbols!) {
-                const list = this.symbolMap.get(s);
-                if (!list)
-                    this.symbolMap.set(s, [strategy]);
-                else
-                    list.push(strategy);
-            }
-            this.log(`Strategy ${instanceid} updated to state ${state}`);
-        }
+    modifyStrategyInstance(instanceid: string, params: any) {
+        const strategy = this.strategies.get(instanceid);
+        if (strategy)
+            strategy.run();
     }
 
     private notifyOrder(order: Order) {
@@ -59,41 +53,32 @@ export class StrategyManager extends UserService {
             return;
 
         let strategy = this.strategies.get(order.strg.instance!);
-        if (!strategy) {
-            strategy = this.createStrategy(order.strg.instance!, order.strg.name!, order.symbol!);
-            if (strategy) {
-                strategy.run(SLONLY_DEFAULT_PARAMS);
-                this.sendMessage('new_strategy', {
-                    instanceid: strategy.instanceid,
-                    type: strategy.type,
-                    name: strategy.sName,
-                    state: strategy.state
-                });
-            }
-        }
-        strategy?.onOrder(order);
+        if (strategy) 
+            strategy.onOrder(order);
+        else 
+            this.createStrategy(order);
     }
 
     private notifyQuote(quote: Quote) {
-        this.symbolMap.get(quote.symbol)?.forEach((strategy) => {
+        this.strategies.values().forEach((strategy) => {
             if (strategy.state === STRATEGYSTATES.DEPLOYED)
                 strategy.onQuote(quote);
         });
     }
 
-    private createStrategy(instanceid: string, name: TStrategyName, symbol: string): Strategy | undefined {
+    private createStrategy(order: Order) {
         let strategy: Strategy;
-        if (name === STRATEGYNAMES.SLONLY)
-            strategy = new AutoSL(instanceid, STRATEGYTYPES.ORDER, name, this);
-        else if (name === STRATEGYNAMES.INSTANTSL)
-            strategy = new InstantSL(instanceid, STRATEGYTYPES.ORDER, name, this);
+        if (order.strg?.name === STRATEGYNAMES.INSTANTSL)
+            strategy = new InstantSL(order.strg.instance!, order.strg.name!, this);
         else
             return;
 
-        strategy.init([symbol]);
+        strategy.init(order);
         this.strategies.set(strategy.instanceid, strategy);
-        this.symbolMap.get(symbol)?.push(strategy);
-        return strategy;
+        if (strategy?.state === STRATEGYSTATES.INIT) {
+            strategy.run();
+            this.notifyState(strategy.instanceid);
+        }
     }
 
     async tearDown(): Promise<boolean> {
@@ -101,7 +86,6 @@ export class StrategyManager extends UserService {
             //strategy.stop();
         });
         this.strategies.clear();
-        this.symbolMap.clear();
-        return true;
+        return Promise.resolve(true);
     }
 }

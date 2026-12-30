@@ -1,51 +1,56 @@
 import { Strategy } from './strategy.js';
 import { StrategyManager } from '../stratmanager.js';
-import { EVALUNITS, STRATEGYSTATES } from "../types.js";
+import { EVALUNITS, STRATEGYSTATES, STRATEGYTYPES } from "../types.js";
+import { DEFAULT_PARAMS } from "../constants.js";
 import type { Order, Quote } from "../../../utils/types.js";
-import type { TStrategyName, TStrategyType, StrategyParams } from "../types.js";
+import type { TStrategyName, StrategyParams } from "../types.js";
 
 export class InstantSL extends Strategy {
 
-    constructor(instanceid: string, type: TStrategyType, name: TStrategyName, parent: StrategyManager) {
-        super(instanceid, type, name, parent);
+    constructor(instanceid: string, name: TStrategyName, manager: StrategyManager) {
+        super(instanceid, name, manager);
     }
 
-    init(symbols: string[]) {
-        this.symbols = symbols;
-        this.execVars['SYMBOL'] = this.symbols![0];
+    init(order: Order, params?: StrategyParams) {
+        this.params = params ? params : DEFAULT_PARAMS[this.sName] as StrategyParams;
+        this.orders.set('ORD_1', order);
+
+        if (order.state === 'OPENED' && this.params) 
+            this.state = STRATEGYSTATES.INIT;
     }
 
-    run(params: StrategyParams) {
-        if (this.state === STRATEGYSTATES.COMPLETED)
+    run() {
+        if (this.state !== STRATEGYSTATES.INIT)
             return;
 
-        this.params = params;
-        this.execVars['MUL_TYPE'] = params.unit === EVALUNITS.POINTS ? 1 : params.unit === EVALUNITS.PERCENT ? 0.01 : 0;
-        this.execVars['VALUE'] = params.value;
-        this.execVars['STAGE'] = 0;
+        this.execVars['MUL_TYPE'] = this.params!.unit === EVALUNITS.POINTS ? 1 : this.params!.unit === EVALUNITS.PERCENT ? 0.01 : 0;
+        this.execVars['VALUE'] = this.params!.value;
+        this.execVars['STAGE'] = 1;
         this.state = STRATEGYSTATES.DEPLOYED;
     }
 
     onOrder(order: Order) {
-        if (this.symbols?.includes(order.symbol) && this.state === STRATEGYSTATES.DEPLOYED) {
-            if (order.state === 'OPENED') {
-                if (this.execVars['STAGE'] === 0) {
-                    this.execVars['ORD_SL'] = order;
-                    this.execVars['STAGE'] = 1;
-                }
-            }
-            else if (order.state === 'COMPLETED') {
+        if (order.strg?.instance === this.instanceid && this.state === STRATEGYSTATES.DEPLOYED) {
+            if (order.state === 'COMPLETED') {
                 if (this.execVars['STAGE'] === 1) {
                     this.execVars['STAGE'] = 2;
-                    this.slOrder(order);
-                    this.manager.notifyUpdate(this.instanceid, this.state);
+                    this.slOrder(order, 'ORD_2');
                 }
                 else if (this.execVars['STAGE'] === 2) {
-                    this.execVars['ORD_SL'] = order;
+                    this.execVars['STAGE'] = 3;
+                    this.orders.set('ORD_2', order);
                     this.state = STRATEGYSTATES.COMPLETED;
-                    this.manager.notifyUpdate(this.instanceid, this.state);
                 }
             }
+            else if (order.state === 'CANCELLED') {
+                if (order.sub?.orderid === this.orders.get('ORD_1')?.sub?.orderid) 
+                    this.orders.set('ORD_1', order);
+                else if (order.sub?.orderid === this.orders.get('ORD_2')?.sub?.orderid) 
+                    this.orders.set('ORD_2', order);
+                
+                this.state = STRATEGYSTATES.COMPLETED;                    
+            }
+            this.manager.notifyState(this.instanceid);
         }
     }
 
@@ -53,7 +58,7 @@ export class InstantSL extends Strategy {
         //not required
     }
 
-    private slOrder(order: Order) {
+    private slOrder(order: Order, key: string) {
         this.execVars['SIGN'] = (order.action === 'B') ? -1 : 1;
         let trg_price = order.exec!.pricedAt! + ((this.execVars['MUL_TYPE'] * this.execVars['VALUE']) * this.execVars['SIGN']);
         let lmt_price = trg_price + ((this.execVars['MUL_TYPE'] * this.execVars['VALUE']) * this.execVars['SIGN']);
@@ -74,12 +79,16 @@ export class InstantSL extends Strategy {
             strg: {
                 source: 'ALGO',
                 name: this.sName,
-                type: this.type,
+                type: STRATEGYTYPES.ORDER,
                 instance: this.instanceid,
                 state: STRATEGYSTATES.DEPLOYED,
             }
         };
-        this.execVars['ORD_SL'] = newOrder;
+        this.orders.set(key, newOrder);
         this.manager.sendMessage('new_order', newOrder);
     }
-}
+
+    modify(key: string, value: number) {
+        return 'NOT_SUPPORTED';
+    }
+} 

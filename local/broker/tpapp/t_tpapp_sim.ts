@@ -2,6 +2,7 @@ import { ConfigService } from '../../service/config/configservice.js';
 import type { Order } from '../../utils/types.js';
 import { BrokerTradeServiceImpl } from '../common/t_broker_interface.js';
 import { OrderEngine } from '../../service/simulation/trade/orderengine.js';
+import type { PersistenceService } from '../../service/system/persistence.js';
 
 export class TPTradeSimulator extends BrokerTradeServiceImpl {
     adapter?: OrderEngine;
@@ -15,6 +16,9 @@ export class TPTradeSimulator extends BrokerTradeServiceImpl {
         this.es.addListener('tp_order', (order: Order, notifier: string) => {
             this.notifyOrder(order, notifier);
         });
+        const ps = ConfigService.getServiceByName('PERSISTSERVICE') as PersistenceService;
+        const orders = ps?.getData('TP_ORDERS') || {};
+        this.log(`TP orders ${orders?.length ?? 0}`);
         return Promise.resolve(true);
     }
 
@@ -22,12 +26,12 @@ export class TPTradeSimulator extends BrokerTradeServiceImpl {
         order.state = 'SUBMITTED';
         order.sub!.submit_t = Date.now();
         const sOrder = this.adapter!.placeOrder(order);
-        return { status: sOrder?.state, orderid: sOrder?.sub!.orderid }
+        return { status: sOrder?.state, orderid: sOrder?.sub!.orderid };
     }
 
-    async cancelOrder(appid: string, order: Order): Promise<any> {
-        this.adapter?.cancelOrder(order.sub!.orderid!);
-        return { status: order.state, orderid: order.sub!.orderid };
+    async cancelOrder(appid: string, orderid: string): Promise<any> {
+        const status = this.adapter?.cancelOrder(orderid!);
+        return { status: status, orderid: orderid };
     }
 
     orderbook(appid: string, stockCode: string, cached: boolean = true): Order[] {
@@ -75,6 +79,8 @@ export class TPTradeSimulator extends BrokerTradeServiceImpl {
     }
 
     async tearDown(): Promise<any> {
-
+        const ps = ConfigService.getServiceByName('PERSISTSERVICE') as PersistenceService;
+        await ps?.setData('TP_ORDERS', this.orders);
+        return Promise.resolve(true);
     }
 }

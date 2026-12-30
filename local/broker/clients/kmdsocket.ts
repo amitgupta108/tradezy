@@ -7,7 +7,7 @@ import { QuoteStreamingSocket } from './adapter.js';
 import type { IEvent } from '../../service/system/eventservice.js';
 
 export class KMDClient extends QuoteStreamingSocket {
-    dividers: { [key: string]: { key: 'divider'; value: number }[] } = {};
+    dividers: { [key: string]: { key: 'divider'; value: number; }[]; } = {};
 
     subscribedTokens: Map<string, string> = new Map();
     store?: ScripStore;
@@ -49,7 +49,7 @@ export class KMDClient extends QuoteStreamingSocket {
             auth: this.authData!.sid,
             format: 'native_batch',
             source: 'NEOTRADEAPI',
-        }
+        };
         this.sendMessage(JSON.stringify(authPayload));
         this.log('Authentication request sent');
     }
@@ -101,12 +101,11 @@ export class KMDClient extends QuoteStreamingSocket {
     private handleJSONResponse(parsed: any) {
         if (parsed.message_code === 1117) {
             this.dividers = parsed.exchanges;
-            this.subsAction('TPAPP', Array.from(this.requestedSymbols.keys()), 'subs');
-            /*const symbols = Array.from(this.requestedSymbols.keys()).filter((k) => {
-                return !k.includes('#');
-            });
-            this.tokenizeNSubscribe(symbols, 'subs', true);
-            */
+            this.subsAction('TPAPP', Array.from(this.requestedSymbols.keys()), 'subs', false);
+            for (const msg of this.pendingMessages) {
+                //this.sendMessage(msg);
+            }
+            this.pendingMessages = [];
         }
         else if (parsed.message_code === 1109 && parsed.error_code === 0) {
             this.log('Parsed JSON message:', JSON.stringify(parsed));
@@ -141,7 +140,7 @@ export class KMDClient extends QuoteStreamingSocket {
         const request = {
             event: 'snapshot' + type + (lite ? 'Lite' : ''),
             inputtoken: scripStr,
-        }
+        };
         this.sendMessage(JSON.stringify(request));
     }
 
@@ -154,7 +153,7 @@ export class KMDClient extends QuoteStreamingSocket {
         const request = {
             event: event,
             inputtoken: scripStr,
-        }
+        };
         this.sendMessage(JSON.stringify(request));
     }
 

@@ -12,7 +12,7 @@ export interface StreamOptions {
     action: string,
     types: string[],
     expiries: string[],
-    strikes: number
+    strikes: number;
 }
 
 export abstract class TPAdapter extends Generic {
@@ -38,7 +38,7 @@ export abstract class TPAdapter extends Generic {
     }
 
     static async getInstance<T extends TPAdapter>(this: new () => T): Promise<typeof TPAdapter | typeof TPSocket> {
-        const targetclassdef = this as unknown as { instance?: typeof TPAdapter | typeof TPSocket };
+        const targetclassdef = this as unknown as { instance?: typeof TPAdapter | typeof TPSocket; };
         try {
             if (!targetclassdef.instance) {
                 targetclassdef.instance = new this() as unknown as typeof TPAdapter | typeof TPSocket;
@@ -86,6 +86,7 @@ export abstract class TPSocket extends TPAdapter {
     reconnectTimer: any = null;
     heartbeatInterval: number = 30000;
     heartbeatTimer: any = null;
+    pendingMessages: any[] = [];
     url?: string;
     ws?: WebSocket | NetworkProxy;
 
@@ -151,6 +152,7 @@ export abstract class TPSocket extends TPAdapter {
 
     sendMessage(data: any) {
         if (!this.ws || !this.isConnected) {
+            this.pendingMessages.push(data);
             this.log('Cannot send message: not connected');
             return;
         }
@@ -232,7 +234,7 @@ import { once } from 'node:events';
 
 export abstract class QuoteStreamingSocket extends TPSocket {
     requestedSymbols: Map<string, string> = new Map();
-    ocSubsAwaited: Array<{ sc: string, ul: string, ex?: string }> = [];
+    ocSubsAwaited: Array<{ sc: string, ul: string, ex?: string; }> = [];
 
     abstract getSubsRequest(symbol: string, filterSubs?: boolean): string | undefined;
 

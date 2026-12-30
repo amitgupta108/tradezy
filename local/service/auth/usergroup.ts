@@ -7,7 +7,7 @@ export class UserService extends SystemService {
     groups = new Map<TProviderKey, Profile[]>();
     providers: typeof providers;
     modes: typeof modes;
-    cache: { [appid: string]: Profile } = {};
+    cache: { [appid: string]: Profile; } = {};
 
     constructor(name: string) {
         super(name);
@@ -61,7 +61,7 @@ export class UserService extends SystemService {
 
     }
 
-    getReceipientProfiles(providerkey: TProviderKey, appid: string): Profile[] {
+    getRecipientProfiles(providerkey: TProviderKey, appid: string): Profile[] {
         const profiles = this.groups.get(providerkey) || [];
         const p = profiles.find((p: Profile) => p.appid === appid);
         return (p) ? [p] : profiles;

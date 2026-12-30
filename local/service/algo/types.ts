@@ -9,6 +9,7 @@ export const STRATEGYNAMES = {
     SLONLY: 'SLONLY',
     INSTANTSL: 'INSTANTSL',
     OVERNIGHT: 'OVERNIGHT',
+    SCALEDSLTP: 'SCALEDSLTP'
 } as const;
 export type TStrategyName = typeof STRATEGYNAMES[keyof typeof STRATEGYNAMES];
 
@@ -53,6 +54,8 @@ export interface StrategyMetadata {
 }
 
 export interface StrategyParams {
+    scaling: number,
+    trailing: number,
     unit: TEvalUnit,
     action: TAction,
     value: number

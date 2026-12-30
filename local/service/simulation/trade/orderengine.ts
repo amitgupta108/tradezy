@@ -57,6 +57,7 @@ export class OrderEngine extends BrokerService {
             order.state = 'CANCELLED';
             this.es?.emit('tp_order', order, this.name);
         }
+        return (order) ? order.state : 'Order Not Found';
     }
 
     private onQuotes(quote: Quote) {

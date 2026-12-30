@@ -1,27 +1,25 @@
 import { Strategy } from './strategy.js';
 import { StrategyManager } from '../stratmanager.js';
-import { EVALUNITS, STRATEGYSTATES, ACTIONS } from "../types.js";
+import { STRATEGYSTATES, ACTIONS, STRATEGYTYPES, EVALUNITS } from "../types.js";
 import type { Order, Quote } from "../../../utils/types.js";
-import type { TStrategyName, TStrategyType, StrategyParams } from "../types.js";
+import type { TStrategyName } from "../types.js";
 
 export class AutoSL extends Strategy {
 
-    constructor(instanceid: string, type: TStrategyType, name: TStrategyName, parent: StrategyManager) {
-        super(instanceid, type, name, parent);
+    constructor(instanceid: string, name: TStrategyName, manager: StrategyManager) {
+        super(instanceid, name, manager);
     }
 
-    init(symbols: string[]) {
-        this.symbols = symbols;
-        this.execVars['SYMBOL'] = this.symbols![0];
+    init(order: Order) {
+        this.execVars['SYMBOL'] = order.symbol;
     }
 
-    run(params: StrategyParams) {
+    run() {
         if (this.state === STRATEGYSTATES.COMPLETED)
             return;
 
-        this.params = params;
-        this.execVars['MUL_TYPE'] = params.unit === EVALUNITS.POINTS ? 1 : params.unit === EVALUNITS.PERCENT ? 0.01 : 0;
-        this.execVars['VALUE'] = params.value;
+        this.execVars['MUL_TYPE'] = this.params!.unit === EVALUNITS.POINTS ? 1 : this.params!.unit === EVALUNITS.PERCENT ? 0.01 : 0;
+        this.execVars['VALUE'] = this.params!.value;
         this.state = STRATEGYSTATES.DEPLOYED;
     }
 
@@ -35,7 +33,7 @@ export class AutoSL extends Strategy {
             else if (this.execVars['POS_OPEN'])
                 this.closePosition(order);
 
-            this.manager.notifyUpdate(this.instanceid, this.state);
+            this.manager.notifyState(this.instanceid);
         }
     }
 
@@ -84,11 +82,15 @@ export class AutoSL extends Strategy {
             strg: {
                 source: 'ALGO',
                 name: this.sName,
-                type: this.type,
+                type: STRATEGYTYPES.ORDER,
                 instance: this.instanceid,
                 state: STRATEGYSTATES.DEPLOYED,
             }
-        }
+        };
         this.manager.sendMessage('new_order', order);
     }
-}
+
+    modify(key: string, value: number) {
+        return 'NOT_SUPPORTED';
+    }
+} 

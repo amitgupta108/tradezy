@@ -235,9 +235,9 @@ export class WebApp extends App {
             this.send(s, 'positions', positions);
         });
 
-        s.on('cancelorder', async (msg: any) => {
-            const response = await this.tradeApi!.cancelOrder(profile, msg.orderid);
-            this.log('update order ' + msg.action + ' ' + response.status + ' ' + (response.emsg ?? response.orderid));
+        s.on('cancelorder', async (orderid: string) => {
+            const response = await this.tradeApi!.cancelOrder(profile, orderid);
+            this.log('cancel order ' + response?.orderid + ' ' + response?.status);
         });
     }
 
@@ -344,4 +344,4 @@ export class WebApp extends App {
         const listeners = this.es!.eventer.rawListeners('TEARDOWN');
         return await Promise.all(listeners.map((fn) => fn(...args)));
     }
-}
+} 
